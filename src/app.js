@@ -24,6 +24,12 @@ app.use(
 app.use(cors());
 app.use(express.json());
 
+// OpenAPI JSON specification for Azure API Management
+app.get("/api-docs.json", (req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    res.json(swaggerSpec);
+});
+
 // Swagger documentation
 app.use(
     "/api-docs",
