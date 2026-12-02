@@ -211,11 +211,11 @@ export const userProfile = async (req, res, next) => {
         const profile = await getUserProfile(Number(user_id));
 
         // Generate temporary read-only SAS URL for profile photo
-        /*if (profile.photo_url) {
+        if (profile.photo_url) {
             profile.photo_url = generateProfilePhotoReadUrl(
                 profile.photo_url
             );
-        }*/
+        }
 
         return res.status(200).json({
             success: true,
