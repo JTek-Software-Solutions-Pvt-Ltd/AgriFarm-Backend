@@ -1,7 +1,9 @@
 
 import {
     BlobServiceClient,
-    StorageSharedKeyCredential
+    StorageSharedKeyCredential,
+    BlobSASPermissions,
+    generateBlobSASQueryParameters
 } from "@azure/storage-blob";
 
 import { randomUUID } from "crypto";
@@ -24,19 +26,20 @@ const blobServiceClient = new BlobServiceClient(
     credential
 );
 
+const containerName =
+    process.env.AZURE_STORAGE_PROFILE_CONTAINER || "profile-photos";
+
+// Upload profile photo
 export const uploadProfilePhotoToBlob = async (file) => {
-    const containerName =
-        process.env.AZURE_STORAGE_PROFILE_CONTAINER || "profile-photos";
 
     const containerClient =
         blobServiceClient.getContainerClient(containerName);
 
-    // Create the container if it does not exist.
-    // It remains private by default.
     await containerClient.createIfNotExists();
 
     const extension = path.extname(file.originalname).toLowerCase();
 
+    // Generate unique filename
     const blobName = `${randomUUID()}${extension}`;
 
     const blockBlobClient =
@@ -48,8 +51,34 @@ export const uploadProfilePhotoToBlob = async (file) => {
         }
     });
 
+    // Return the same filename for PostgreSQL
     return {
-        blobName,
-        photoUrl: blockBlobClient.url
+        blobName
     };
+};
+
+// Generate temporary read-only SAS URL when required
+export const generateProfilePhotoReadUrl = (blobName) => {
+
+    if (!blobName) return null;
+
+    const startsOn = new Date(Date.now() - 5 * 60 * 1000);
+    const expiresOn = new Date(Date.now() + 60 * 60 * 1000);
+
+    const sasToken = generateBlobSASQueryParameters(
+        {
+            containerName,
+            blobName,
+            permissions: BlobSASPermissions.parse("r"),
+            startsOn,
+            expiresOn
+        },
+        credential
+    ).toString();
+
+    const blobClient = blobServiceClient
+        .getContainerClient(containerName)
+        .getBlockBlobClient(blobName);
+
+    return `${blobClient.url}?${sasToken}`;
 };

@@ -5,9 +5,11 @@ import {
     getUserProfile,
     updateUserProfile  
 } from "./auth.service.js";
+
 import {
-    uploadProfilePhotoToBlob
+    uploadProfilePhotoToBlob,generateProfilePhotoReadUrl
 } from "../utils/azureBlob.service.js";
+
 
 export const register = async (req, res) => {
     try {
@@ -195,6 +197,7 @@ export const verifyOTP = async (req, res) => {
     }
 };
 
+
 export const userProfile = async (req, res, next) => {
     try {
         const { user_id } = req.params;
@@ -208,6 +211,13 @@ export const userProfile = async (req, res, next) => {
 
         const profile = await getUserProfile(Number(user_id));
 
+        // Generate temporary read-only SAS URL for profile photo
+        if (profile.photo_url) {
+            profile.photo_url = generateProfilePhotoReadUrl(
+                profile.photo_url
+            );
+        }
+
         return res.status(200).json({
             success: true,
             message: "User profile fetched successfully.",
@@ -218,6 +228,7 @@ export const userProfile = async (req, res, next) => {
         next(error);
     }
 };
+
 
 
 export const updateProfile = async (req, res, next) => {
@@ -248,7 +259,7 @@ export const updateProfile = async (req, res, next) => {
                 await uploadProfilePhotoToBlob(req.file);
 
             // Save the Azure Blob URL in PostgreSQL.
-            profileData.photo_url = uploadedPhoto.photoUrl;
+            profileData.photo_url = uploadedPhoto.blobName;
         }
 
         const updatedProfile = await updateUserProfile(
