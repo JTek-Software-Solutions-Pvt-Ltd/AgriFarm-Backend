@@ -46,7 +46,7 @@ router.post("/register", register);
 router.post("/send-otp", requestOTP);
 router.post("/verify-otp", verifyOTP);
 router.get("/profile/:user_id", userProfile);
-router.put("/updateProfile/:user_id", updateProfile);
+//router.put("/updateProfile/:user_id", updateProfile);
 router.put(
     "/updateProfile/:user_id",
     authenticateToken,

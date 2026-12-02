@@ -221,6 +221,7 @@ export const userProfile = async (req, res, next) => {
 
 
 export const updateProfile = async (req, res, next) => {
+    console.log('controller');
     try {
         const { user_id } = req.params;
 
