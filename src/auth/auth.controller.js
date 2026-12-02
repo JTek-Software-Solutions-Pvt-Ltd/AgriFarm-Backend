@@ -240,7 +240,7 @@ export const updateProfile = async (req, res, next) => {
         }
 
         const profileData = { ...req.body };
-
+console.log(req);
         // If a new image was selected, upload it to Azure.
         if (req.file) {
             const uploadedPhoto =
