@@ -1,8 +1,14 @@
-import { getAllCrops } from "./crop.service.js";
 
-/**
- * @type {import("express").RequestHandler}
- */
+import {
+    getAllCrops,
+    updateCrop
+} from "./crop.service.js";
+
+import {
+    uploadCropImageToBlob
+} from "../utils/azureBlob.service.js";
+
+// GET ALL CROPS
 export const cropList = async (_req, res) => {
     try {
         const crops = await getAllCrops();
@@ -21,5 +27,95 @@ export const cropList = async (_req, res) => {
             success: false,
             message: "Unable to fetch crop list."
         });
+    }
+};
+
+// UPDATE CROP
+export const cropUpdate = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+
+        if (!/^[1-9]\d*$/.test(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid crop ID is required."
+            });
+        }
+
+        const cropData = { ...req.body };
+
+        // Convert numeric multipart fields
+        const numericFields = [
+            "min_days_to_harvest",
+            "max_days_to_harvest",
+            "crop_status",
+            "updated_by"
+        ];
+
+        for (const field of numericFields) {
+            if (cropData[field] !== undefined) {
+
+                if (cropData[field] === "") {
+                    return res.status(400).json({
+                        success: false,
+                        message: `${field} cannot be empty.`
+                    });
+                }
+
+                const numberValue = Number(cropData[field]);
+
+                if (!Number.isInteger(numberValue)) {
+                    return res.status(400).json({
+                        success: false,
+                        message: `${field} must be an integer.`
+                    });
+                }
+
+                if (
+                    field === "crop_status" &&
+                    (numberValue < -32768 || numberValue > 32767)
+                ) {
+                    return res.status(400).json({
+                        success: false,
+                        message: "crop_status must be within SMALLINT range."
+                    });
+                }
+
+                cropData[field] = numberValue;
+            }
+        }
+
+        // Validate required name when supplied
+        if (
+            cropData.name !== undefined &&
+            !String(cropData.name).trim()
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Crop name cannot be empty."
+            });
+        }
+
+        // Upload crop image if supplied
+        if (req.file) {
+            const uploadedImage =
+                await uploadCropImageToBlob(req.file);
+
+            cropData.crop_image = uploadedImage.blobName;
+        }
+
+        const updatedCrop = await updateCrop(
+            Number(id),
+            cropData
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Crop updated successfully.",
+            data: updatedCrop
+        });
+
+    } catch (error) {
+        next(error);
     }
 };

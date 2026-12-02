@@ -26,20 +26,27 @@ const blobServiceClient = new BlobServiceClient(
     credential
 );
 
-const containerName =
+// Separate containers
+const profileContainerName =
     process.env.AZURE_STORAGE_PROFILE_CONTAINER || "profile-photos";
 
-// Upload profile photo
+const cropContainerName =
+    process.env.AZURE_STORAGE_CROP_CONTAINER || "crop-images";
+
+
+// =====================================================
+// 1. UPLOAD PROFILE PHOTO
+// =====================================================
+
 export const uploadProfilePhotoToBlob = async (file) => {
 
     const containerClient =
-        blobServiceClient.getContainerClient(containerName);
+        blobServiceClient.getContainerClient(profileContainerName);
 
     await containerClient.createIfNotExists();
 
     const extension = path.extname(file.originalname).toLowerCase();
 
-    // Generate unique filename
     const blobName = `${randomUUID()}${extension}`;
 
     const blockBlobClient =
@@ -51,13 +58,16 @@ export const uploadProfilePhotoToBlob = async (file) => {
         }
     });
 
-    // Return the same filename for PostgreSQL
     return {
         blobName
     };
 };
 
-// Generate temporary read-only SAS URL when required
+
+// =====================================================
+// 2. GENERATE PROFILE PHOTO READ SAS URL
+// =====================================================
+
 export const generateProfilePhotoReadUrl = (blobName) => {
 
     if (!blobName) return null;
@@ -67,7 +77,7 @@ export const generateProfilePhotoReadUrl = (blobName) => {
 
     const sasToken = generateBlobSASQueryParameters(
         {
-            containerName,
+            containerName: profileContainerName,
             blobName,
             permissions: BlobSASPermissions.parse("r"),
             startsOn,
@@ -77,7 +87,67 @@ export const generateProfilePhotoReadUrl = (blobName) => {
     ).toString();
 
     const blobClient = blobServiceClient
-        .getContainerClient(containerName)
+        .getContainerClient(profileContainerName)
+        .getBlockBlobClient(blobName);
+
+    return `${blobClient.url}?${sasToken}`;
+};
+
+
+// =====================================================
+// 3. UPLOAD CROP IMAGE
+// =====================================================
+
+export const uploadCropImageToBlob = async (file) => {
+
+    const containerClient =
+        blobServiceClient.getContainerClient(cropContainerName);
+
+    await containerClient.createIfNotExists();
+
+    const extension = path.extname(file.originalname).toLowerCase();
+
+    const blobName = `${randomUUID()}${extension}`;
+
+    const blockBlobClient =
+        containerClient.getBlockBlobClient(blobName);
+
+    await blockBlobClient.uploadData(file.buffer, {
+        blobHTTPHeaders: {
+            blobContentType: file.mimetype
+        }
+    });
+
+    return {
+        blobName
+    };
+};
+
+
+// =====================================================
+// 4. GENERATE CROP IMAGE READ SAS URL
+// =====================================================
+
+export const generateCropImageReadUrl = (blobName) => {
+
+    if (!blobName) return null;
+
+    const startsOn = new Date(Date.now() - 5 * 60 * 1000);
+    const expiresOn = new Date(Date.now() + 60 * 60 * 1000);
+
+    const sasToken = generateBlobSASQueryParameters(
+        {
+            containerName: cropContainerName,
+            blobName,
+            permissions: BlobSASPermissions.parse("r"),
+            startsOn,
+            expiresOn
+        },
+        credential
+    ).toString();
+
+    const blobClient = blobServiceClient
+        .getContainerClient(cropContainerName)
         .getBlockBlobClient(blobName);
 
     return `${blobClient.url}?${sasToken}`;
