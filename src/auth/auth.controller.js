@@ -5,6 +5,9 @@ import {
     getUserProfile,
     updateUserProfile  
 } from "./auth.service.js";
+import {
+    uploadProfilePhotoToBlob
+} from "../utils/azureBlob.service.js";
 
 export const register = async (req, res) => {
     try {
@@ -216,6 +219,7 @@ export const userProfile = async (req, res, next) => {
     }
 };
 
+
 export const updateProfile = async (req, res, next) => {
     try {
         const { user_id } = req.params;
@@ -227,14 +231,35 @@ export const updateProfile = async (req, res, next) => {
             });
         }
 
+        // A logged-in user should only update their own profile.
+        if (Number(req.user.userId) !== Number(user_id)) {
+            return res.status(403).json({
+                success: false,
+                message: "You cannot update another user's profile."
+            });
+        }
+
+        const profileData = { ...req.body };
+
+        // If a new image was selected, upload it to Azure.
+        if (req.file) {
+            const uploadedPhoto =
+                await uploadProfilePhotoToBlob(req.file);
+
+            // Save the Azure Blob URL in PostgreSQL.
+            profileData.photo_url = uploadedPhoto.photoUrl;
+        }
+
         const updatedProfile = await updateUserProfile(
             Number(user_id),
-            req.body
+            profileData
         );
 
         return res.status(200).json({
             success: true,
-            message: "User profile updated successfully.",
+            message: req.file
+                ? "Profile and photo updated successfully."
+                : "User profile updated successfully.",
             data: updatedProfile
         });
 

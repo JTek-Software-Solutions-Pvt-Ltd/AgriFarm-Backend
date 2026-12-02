@@ -1,10 +1,34 @@
 import express from "express";
-
+import multer from "multer";
 import {
     register,
     requestOTP,
     verifyOTP,userProfile,updateProfile
 } from "./auth.controller.js";
+import { authenticateToken } from "../middleware/auth.middleware.js";
+
+const profilePhotoUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+        fileSize: 5 * 1024 * 1024,
+        files: 1
+    },
+    fileFilter: (req, file, cb) => {
+        const allowedTypes = [
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+        ];
+
+        if (!allowedTypes.includes(file.mimetype)) {
+            return cb(
+                new Error("Only JPG, PNG and WebP images are allowed.")
+            );
+        }
+
+        cb(null, true);
+    }
+});
 
 const router = express.Router();
 
@@ -23,5 +47,11 @@ router.post("/send-otp", requestOTP);
 router.post("/verify-otp", verifyOTP);
 router.get("/profile/:user_id", userProfile);
 router.put("/updateProfile/:user_id", updateProfile);
+router.put(
+    "/updateProfile/:user_id",
+    authenticateToken,
+    profilePhotoUpload.single("photo"),
+    updateProfile
+);
 
 export default router;

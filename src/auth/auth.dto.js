@@ -144,6 +144,7 @@ export const UserProfileResponse = {
     }
 };
 
+
 export const UpdateProfileDTO = {
     type: "object",
     properties: {
@@ -151,10 +152,10 @@ export const UpdateProfileDTO = {
             type: "string",
             example: "Ramesh Kumar"
         },
-        photo_url: {
+        photo: {
             type: "string",
-            nullable: true,
-            example: "https://example.com/profile.jpg"
+            format: "binary",
+            description: "Upload profile photo (JPG, PNG or WebP). Maximum 5 MB."
         },
         email: {
             type: "string",
@@ -181,6 +182,10 @@ export const UpdateProfileDTO = {
             type: "string",
             example: "Cuttack"
         },
+        village: {
+            type: "string",
+            example: "Madhapur"
+        },
         pincode: {
             type: "string",
             example: "500081"
@@ -202,6 +207,7 @@ export const UpdateProfileDTO = {
     },
     minProperties: 1
 };
+
 
 export const SendOTPDTO = {
     type: "object",
@@ -394,16 +400,17 @@ export const authPaths = {
                     }
                 }
             ],
-            requestBody: {
+           requestBody: {
                 required: true,
                 content: {
-                    "application/json": {
+                    "multipart/form-data": {
                         schema: {
                             $ref: "#/components/schemas/UpdateProfileDTO"
                         }
                     }
                 }
             },
+            
             responses: {
                 200: {
                     description: "User profile updated successfully"
