@@ -12,138 +12,140 @@ const getLatestMandiPrices = async ({
 }) => {
 
     const query = `
-        WITH latest_dates AS (
-            SELECT
-                cp.mandi_id,
-                MAX(cp.market_date) AS market_date
-            FROM crop_price cp
-            WHERE cp.crop_id = $1
-            GROUP BY cp.mandi_id
-        ),
+            WITH latest_dates AS (
+                SELECT
+                    cp.crop_id,
+                    cp.mandi_id,
+                    MAX(cp.market_date) AS market_date
+                FROM crop_price cp
+                WHERE cp.crop_id = $1
+                GROUP BY cp.crop_id, cp.mandi_id
+            ),
 
-        price_summary AS (
-            SELECT
-                cp.mandi_id,
-                MIN(cp.min_price) AS min_price,
-                MAX(cp.max_price) AS max_price,
-                ROUND(AVG(cp.modal_price), 2) AS modal_price,
-                MAX(cp.market_date) AS market_date,
-                MAX(cp.price_unit) AS price_unit
-            FROM crop_price cp
-            INNER JOIN latest_dates ld
-                ON ld.mandi_id = cp.mandi_id
-               AND ld.market_date = cp.market_date
-            WHERE cp.crop_id = $1
-            GROUP BY cp.mandi_id
-        ),
+            price_summary AS (
+                SELECT
+                    cp.crop_id,
+                    cp.mandi_id,
+                    MIN(cp.min_price) AS min_price,
+                    MAX(cp.max_price) AS max_price,
+                    ROUND(AVG(cp.modal_price), 2) AS modal_price,
+                    MAX(cp.market_date) AS market_date,
+                    MAX(cp.price_unit) AS price_unit
+                FROM crop_price cp
+                INNER JOIN latest_dates ld
+                    ON ld.crop_id = cp.crop_id
+                AND ld.mandi_id = cp.mandi_id
+                AND ld.market_date = cp.market_date
+                GROUP BY cp.crop_id, cp.mandi_id
+            ),
 
-        mandi_results AS (
-            SELECT
-                m.id AS mandi_id,
-                m.name AS mandi_name,
+            mandi_results AS (
+                SELECT
+                    c.id AS crop_id,
+                    c.name AS crop_name,
 
-                d.id AS district_id,
-                d.name AS district_name,
+                    m.id AS mandi_id,
+                    m.name AS mandi_name,
 
-                s.id AS state_id,
-                s.name AS state_name,
+                    d.id AS district_id,
+                    d.name AS district_name,
 
-                ps.min_price,
-                ps.max_price,
-                ps.modal_price,
-                ps.market_date,
-                ps.price_unit,
-                c.id AS crop_id,
-                c.name AS crop_name,
-                m.latitude,
-                m.longitude,
+                    s.id AS state_id,
+                    s.name AS state_name,
 
-                CASE
-                    WHEN $4::double precision IS NOT NULL
-                     AND $5::double precision IS NOT NULL
-                     AND m.latitude IS NOT NULL
-                     AND m.longitude IS NOT NULL
-                    THEN
-                        6371 * 2 * ASIN(
-                            SQRT(
-                                LEAST(
-                                    1,
-                                    POWER(
-                                        SIN(
-                                            RADIANS(
-                                                m.latitude::double precision - $4
-                                            ) / 2
-                                        ),
-                                        2
-                                    )
-                                    +
-                                    COS(RADIANS($4))
-                                    * COS(RADIANS(m.latitude::double precision))
-                                    * POWER(
-                                        SIN(
-                                            RADIANS(
-                                                m.longitude::double precision - $5
-                                            ) / 2
-                                        ),
-                                        2
+                    ps.min_price,
+                    ps.max_price,
+                    ps.modal_price,
+                    ps.market_date,
+                    ps.price_unit,
+
+                    m.latitude,
+                    m.longitude,
+
+                    CASE
+                        WHEN $4::double precision IS NOT NULL
+                        AND $5::double precision IS NOT NULL
+                        AND m.latitude IS NOT NULL
+                        AND m.longitude IS NOT NULL
+                        THEN
+                            6371 * 2 * ASIN(
+                                SQRT(
+                                    LEAST(
+                                        1,
+                                        POWER(
+                                            SIN(
+                                                RADIANS(
+                                                    m.latitude::double precision - $4
+                                                ) / 2
+                                            ),
+                                            2
+                                        )
+                                        +
+                                        COS(RADIANS($4))
+                                        * COS(RADIANS(m.latitude::double precision))
+                                        * POWER(
+                                            SIN(
+                                                RADIANS(
+                                                    m.longitude::double precision - $5
+                                                ) / 2
+                                            ),
+                                            2
+                                        )
                                     )
                                 )
                             )
+                        ELSE NULL
+                    END AS distance_km
+
+                FROM price_summary ps
+
+                INNER JOIN crop c
+                    ON c.id = ps.crop_id
+
+                INNER JOIN mandi m
+                    ON m.id = ps.mandi_id
+
+                INNER JOIN districts d
+                    ON d.id = m.district_id
+
+                INNER JOIN state s
+                    ON s.id = d.state_id
+
+                WHERE
+                    ($2::integer IS NULL OR d.id = $2)
+                    AND ($3::integer IS NULL OR s.id = $3)
+                    AND (
+                        ($4::double precision IS NULL
+                        AND $5::double precision IS NULL)
+                        OR (
+                            m.latitude IS NOT NULL
+                            AND m.longitude IS NOT NULL
                         )
-                    ELSE NULL
-                END AS distance_km
-
-            FROM price_summary ps
-
-            INNER JOIN mandi m
-                ON m.id = ps.mandi_id
-
-            INNER JOIN districts d
-                ON d.id = m.district_id
-
-            INNER JOIN state s
-                ON s.id = d.state_id
-            INNER JOIN crop c ON c.id = ps.crop_id
-            WHERE
-                ($2::integer IS NULL OR d.id = $2)
-                AND
-                ($3::integer IS NULL OR s.id = $3)
-                AND
-                (
-                    (
-                        $4::double precision IS NULL
-                        AND $5::double precision IS NULL
                     )
-                    OR
-                    (
-                        m.latitude IS NOT NULL
-                        AND m.longitude IS NOT NULL
-                    )
-                )
-        )
+            )
 
-        SELECT *
-        FROM mandi_results
+            SELECT *
+            FROM mandi_results
+            ORDER BY
+                distance_km ASC NULLS LAST,
+                market_date DESC,
+                mandi_name ASC
+            LIMIT $6
+        `;
 
-        ORDER BY
-            distance_km ASC NULLS LAST,
-            market_date DESC,
-            mandi_name ASC
+        const result = await pool.query(query, [
+            cropId,
+            districtId,
+            stateId,
+            latitude,
+            longitude,
+            limit
+        ]);
 
-        LIMIT $6
-    `;
+        return result.rows;
 
-    const result = await pool.query(query, [
-        cropId,
-        districtId,
-        stateId,
-        latitude,
-        longitude,
-        limit
-    ]);
-
-    return result.rows;
-};
+        
+    };
 
 
 
