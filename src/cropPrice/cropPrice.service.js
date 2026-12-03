@@ -53,7 +53,8 @@ const getLatestMandiPrices = async ({
                 ps.modal_price,
                 ps.market_date,
                 ps.price_unit,
-
+                c.id AS crop_id,
+                c.name AS crop_name,
                 m.latitude,
                 m.longitude,
 
@@ -102,7 +103,7 @@ const getLatestMandiPrices = async ({
 
             INNER JOIN state s
                 ON s.id = d.state_id
-
+            INNER JOIN crop c ON c.id = ps.crop_id
             WHERE
                 ($2::integer IS NULL OR d.id = $2)
                 AND
