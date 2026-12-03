@@ -1,7 +1,7 @@
 
 import { authSchemas, authPaths } from "../auth/auth.dto.js";
 import { cropSchemas, cropPaths } from "../crop/crop.dto.js";
-
+import { cropPriceImportPaths,nearestMandiPaths} from "../cropPrice/cropPrice.dto.js";
 import {
     weatherSchemas,
     weatherPaths
@@ -41,6 +41,10 @@ const swaggerSpec = {
         {
             name: "IMD Weather",
             description: "India Meteorological Department Weather APIs"
+        },
+        {
+            name: "Crop Price",
+            description: "Crop price import and historical market prices"
         }
     ],
 
@@ -65,7 +69,9 @@ const swaggerSpec = {
         ...authPaths,
         ...cropPaths,
         ...weatherPaths,
-        ...imdPaths
+        ...imdPaths,
+        ...cropPriceImportPaths,
+        ...nearestMandiPaths
     }
 };
 
