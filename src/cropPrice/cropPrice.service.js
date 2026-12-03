@@ -1,6 +1,7 @@
 
 import pool from "../config/db.js";
 
+
 const getLatestMandiPrices = async ({
     cropId,
     latitude = null,
@@ -34,95 +35,99 @@ const getLatestMandiPrices = async ({
                AND ld.market_date = cp.market_date
             WHERE cp.crop_id = $1
             GROUP BY cp.mandi_id
-        )
+        ),
 
-        SELECT
-            m.id AS mandi_id,
-            m.name AS mandi_name,
+        mandi_results AS (
+            SELECT
+                m.id AS mandi_id,
+                m.name AS mandi_name,
 
-            d.id AS district_id,
-            d.name AS district_name,
+                d.id AS district_id,
+                d.name AS district_name,
 
-            s.id AS state_id,
-            s.name AS state_name,
+                s.id AS state_id,
+                s.name AS state_name,
 
-            ps.min_price,
-            ps.max_price,
-            ps.modal_price,
-            ps.market_date,
-            ps.price_unit,
+                ps.min_price,
+                ps.max_price,
+                ps.modal_price,
+                ps.market_date,
+                ps.price_unit,
 
-            m.latitude,
-            m.longitude,
+                m.latitude,
+                m.longitude,
 
-            CASE
-                WHEN $4::double precision IS NOT NULL
-                 AND $5::double precision IS NOT NULL
-                THEN
-                    6371 * 2 * ASIN(
-                        SQRT(
-                            LEAST(
-                                1,
-                                POWER(
-                                    SIN(
-                                        RADIANS(
-                                            m.latitude::double precision - $4
-                                        ) / 2
-                                    ),
-                                    2
-                                )
-                                +
-                                COS(RADIANS($4))
-                                * COS(RADIANS(m.latitude::double precision))
-                                * POWER(
-                                    SIN(
-                                        RADIANS(
-                                            m.longitude::double precision - $5
-                                        ) / 2
-                                    ),
-                                    2
+                CASE
+                    WHEN $4::double precision IS NOT NULL
+                     AND $5::double precision IS NOT NULL
+                     AND m.latitude IS NOT NULL
+                     AND m.longitude IS NOT NULL
+                    THEN
+                        6371 * 2 * ASIN(
+                            SQRT(
+                                LEAST(
+                                    1,
+                                    POWER(
+                                        SIN(
+                                            RADIANS(
+                                                m.latitude::double precision - $4
+                                            ) / 2
+                                        ),
+                                        2
+                                    )
+                                    +
+                                    COS(RADIANS($4))
+                                    * COS(RADIANS(m.latitude::double precision))
+                                    * POWER(
+                                        SIN(
+                                            RADIANS(
+                                                m.longitude::double precision - $5
+                                            ) / 2
+                                        ),
+                                        2
+                                    )
                                 )
                             )
                         )
-                    )
-                ELSE NULL
-            END AS distance_km
+                    ELSE NULL
+                END AS distance_km
 
-        FROM price_summary ps
+            FROM price_summary ps
 
-        INNER JOIN mandi m
-            ON m.id = ps.mandi_id
+            INNER JOIN mandi m
+                ON m.id = ps.mandi_id
 
-        INNER JOIN districts d
-            ON d.id = m.district_id
+            INNER JOIN districts d
+                ON d.id = m.district_id
 
-        INNER JOIN state s
-            ON s.id = d.state_id
+            INNER JOIN state s
+                ON s.id = d.state_id
 
-        WHERE
-            ($2::integer IS NULL OR d.id = $2)
-            AND
-            ($3::integer IS NULL OR s.id = $3)
-            AND
-            (
-                ($4::double precision IS NULL
-                    AND $5::double precision IS NULL)
-                OR
+            WHERE
+                ($2::integer IS NULL OR d.id = $2)
+                AND
+                ($3::integer IS NULL OR s.id = $3)
+                AND
                 (
-                    m.latitude IS NOT NULL
-                    AND m.longitude IS NOT NULL
+                    (
+                        $4::double precision IS NULL
+                        AND $5::double precision IS NULL
+                    )
+                    OR
+                    (
+                        m.latitude IS NOT NULL
+                        AND m.longitude IS NOT NULL
+                    )
                 )
-            )
+        )
+
+        SELECT *
+        FROM mandi_results
 
         ORDER BY
-            CASE
-                WHEN $4::double precision IS NOT NULL
-                 AND $5::double precision IS NOT NULL
-                THEN distance_km
-                ELSE NULL
-            END ASC NULLS LAST,
-            ps.market_date DESC,
-            m.name ASC
+            distance_km ASC NULLS LAST,
+            market_date DESC,
+            mandi_name ASC
 
         LIMIT $6
     `;
@@ -138,6 +143,7 @@ const getLatestMandiPrices = async ({
 
     return result.rows;
 };
+
 
 
 export const getNearestMandisByCrop = async ({
