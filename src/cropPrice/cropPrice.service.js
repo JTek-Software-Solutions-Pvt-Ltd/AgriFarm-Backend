@@ -200,8 +200,8 @@ export const getNearestMandisByCrop = async ({
             cropId,
             latitude,
             longitude,
-            districtId,
-            stateId,
+            districtId: null,
+            stateId: effectiveStateId,
             limit: 10
         });
 
