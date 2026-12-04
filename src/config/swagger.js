@@ -2,6 +2,7 @@
 import { authSchemas, authPaths } from "../auth/auth.dto.js";
 import { cropSchemas, cropPaths } from "../crop/crop.dto.js";
 import { cropPriceImportPaths,nearestMandiPaths} from "../cropPrice/cropPrice.dto.js";
+import { locationSchemas,locationPaths} from "../location/location.dto.js";
 import {
     weatherSchemas,
     weatherPaths
@@ -61,7 +62,8 @@ const swaggerSpec = {
             ...authSchemas,
             ...cropSchemas,
             ...weatherSchemas,
-            ...imdSchemas
+            ...imdSchemas,
+            ...locationSchemas
         }
     },
 
@@ -71,7 +73,8 @@ const swaggerSpec = {
         ...weatherPaths,
         ...imdPaths,
         ...cropPriceImportPaths,
-        ...nearestMandiPaths
+        ...nearestMandiPaths,
+        ...locationPaths
     }
 };
 
