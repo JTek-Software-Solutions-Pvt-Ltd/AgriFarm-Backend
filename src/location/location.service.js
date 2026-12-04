@@ -5,7 +5,7 @@ export const getStates = async (countryId) => {
     const result = await pool.query(
         `SELECT id, country_id, name, code
          FROM state
-         WHERE country_id = $1
+         WHERE country_id = $1 AND state_status=1 
          ORDER BY name ASC`,
         [countryId]
     );
@@ -16,9 +16,9 @@ export const getStates = async (countryId) => {
 // Get districts by state
 export const getDistricts = async (stateId) => {
     const result = await pool.query(
-        `SELECT id, state_id, name
+        `SELECT id, state_id, name,lgd_code
          FROM districts
-         WHERE state_id = $1
+         WHERE state_id = $1 AND districts_status = 1
          ORDER BY name ASC`,
         [stateId]
     );
