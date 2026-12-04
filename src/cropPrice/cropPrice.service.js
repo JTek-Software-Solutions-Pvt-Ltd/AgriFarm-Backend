@@ -56,7 +56,7 @@ const getLatestMandiPrices = async ({
                     ps.min_price,
                     ps.max_price,
                     ps.modal_price,
-                    ps.market_date,
+                    TO_CHAR(ps.market_date, 'DD-MM-YYYY') AS market_date,
                     ps.price_unit,
 
                     m.latitude,

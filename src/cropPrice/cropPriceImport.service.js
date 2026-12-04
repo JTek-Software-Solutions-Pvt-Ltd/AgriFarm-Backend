@@ -59,29 +59,46 @@ function parsePrice(value, field, rowNumber) {
     return number;
 }
 
+
 function parseMarketDate(value) {
+    if (value === null || value === undefined || value === "") {
+        throw new Error("Market date is required.");
+    }
+
+    // Excel Date object
     if (value instanceof Date && !Number.isNaN(value.getTime())) {
-        const year = value.getFullYear();
-        const month = String(value.getMonth() + 1).padStart(2, "0");
-        const day = String(value.getDate()).padStart(2, "0");
+        const year = value.getUTCFullYear();
+        const month = String(value.getUTCMonth() + 1).padStart(2, "0");
+        const day = String(value.getUTCDate()).padStart(2, "0");
+
         return `${year}-${month}-${day}`;
     }
 
-    // Excel serial date (when workbook cells are not converted to Date).
+    // Excel serial date
     if (typeof value === "number" && Number.isFinite(value)) {
         const parts = XLSX.SSF.parse_date_code(value);
-        if (!parts) throw new Error("Invalid Excel date.");
-        return `${parts.y}-${String(parts.m).padStart(2, "0")}-${String(parts.d).padStart(2, "0")}`;
+
+        if (!parts) {
+            throw new Error("Invalid Excel date.");
+        }
+
+        return parseMarketDate(
+            `${String(parts.d).padStart(2, "0")}-${String(parts.m).padStart(2, "0")}-${parts.y}`
+        );
     }
 
     const input = normalize(value);
-    // CSV in the supplied file uses DD/MM/YYYY. Parse explicitly.
-    const dmy = input.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+
+    // DD-MM-YYYY or DD/MM/YYYY
+    const dmy = input.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+
     if (dmy) {
         const day = Number(dmy[1]);
         const month = Number(dmy[2]);
         const year = Number(dmy[3]);
+
         const date = new Date(Date.UTC(year, month - 1, day));
+
         if (
             date.getUTCFullYear() !== year ||
             date.getUTCMonth() !== month - 1 ||
@@ -89,15 +106,24 @@ function parseMarketDate(value) {
         ) {
             throw new Error(`Invalid market date: ${input}`);
         }
+
         return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     }
 
-    // ISO YYYY-MM-DD is also accepted.
-    const iso = input.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (iso) return input;
+    // YYYY-MM-DD
+    const iso = input.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
 
-    throw new Error(`Unsupported market date "${input}". Expected DD/MM/YYYY or YYYY-MM-DD.`);
+    if (iso) {
+        const [, year, month, day] = iso;
+
+        return parseMarketDate(`${day}-${month}-${year}`);
+    }
+
+    throw new Error(
+        `Unsupported market date "${input}". Expected DD-MM-YYYY or YYYY-MM-DD.`
+    );
 }
+
 
 function parseWorkbook(buffer, originalname) {
     const extension = path.extname(originalname || "").toLowerCase();
@@ -800,4 +826,3 @@ export const updateMandiCoordinates = async (
         throw error;
     }
 };
-
