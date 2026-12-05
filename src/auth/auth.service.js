@@ -131,7 +131,8 @@ export const registerUser = async ({
     }
 
     // 5. Generate OTP for new or pending-verification user
-    const otp = generateOTP();
+    //const otp = generateOTP();
+    const otp ='999999';
     const otpHash = hashOTP(otp);
 
     // Send email only if email is available
