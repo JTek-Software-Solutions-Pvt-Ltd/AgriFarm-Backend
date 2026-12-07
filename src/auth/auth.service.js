@@ -421,20 +421,41 @@ export const getUserProfile = async (userId) => {
             u.photo_url,
             u.email,
             u.mobile AS phone,
+
             u.crop_id,
             c.name AS primary_crop,
+
             u.country,
-            u.state,
-            u.district,
-            u.village,
+
+            u.state_id,
+            s.name AS state,
+
+            u.district_id,
+            d.name AS district,
+
+            u.village_id,
+            v.name AS village,
+
             u.pincode,
             u.longitude,
             u.latitude,
             u.imd_district_id,
             u.city_forecast_station_code
+
         FROM users u
+
         LEFT JOIN crop c
             ON c.id = u.crop_id
+
+        LEFT JOIN state s
+            ON s.id = u.state_id
+
+        LEFT JOIN districts d
+            ON d.id = u.district_id
+
+        LEFT JOIN village v
+            ON v.id = u.village_id
+
         WHERE u.id = $1
         LIMIT 1
     `;
