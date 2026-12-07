@@ -37,16 +37,32 @@ export const stateList = async (req, res) => {
 // District list
 export const districtList = async (req, res) => {
     try {
-        const stateId = Number(req.query.state_id);
+        const stateId = req.query.state_id
+            ? Number(req.query.state_id)
+            : null;
 
-        if (!Number.isInteger(stateId) || stateId <= 0) {
+        const stateLgdCode = req.query.state_lgd_code
+            ? Number(req.query.state_lgd_code)
+            : null;
+
+        if (
+            (stateId === null && stateLgdCode === null) ||
+            (stateId !== null &&
+                (!Number.isInteger(stateId) || stateId <= 0)) ||
+            (stateLgdCode !== null &&
+                (!Number.isInteger(stateLgdCode) || stateLgdCode <= 0)) ||
+            (stateId !== null && stateLgdCode !== null)
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "Valid state_id is required."
+                message: "Provide either a valid state_id or state_lgd_code."
             });
         }
 
-        const districts = await getDistricts(stateId);
+        const districts = await getDistricts({
+            stateId,
+            stateLgdCode
+        });
 
         return res.status(200).json({
             success: true,
@@ -54,6 +70,7 @@ export const districtList = async (req, res) => {
             total: districts.length,
             data: districts
         });
+
     } catch (error) {
         console.error("District list error:", error);
 

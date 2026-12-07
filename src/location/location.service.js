@@ -14,13 +14,29 @@ export const getStates = async (countryId) => {
 };
 
 // Get districts by state
-export const getDistricts = async (stateId) => {
+export const getDistricts = async ({
+    stateId,
+    stateLgdCode
+}) => {
     const result = await pool.query(
-        `SELECT id, state_id, name,lgd_code
-         FROM districts
-         WHERE state_id = $1 AND districts_status = 1
-         ORDER BY name ASC`,
-        [stateId]
+        `SELECT
+            d.id,
+            d.state_id,
+            d.name,
+            d.lgd_code
+         FROM districts d
+         INNER JOIN state s
+            ON s.id = d.state_id
+         WHERE
+            (
+                ($1::integer IS NOT NULL AND s.id = $1)
+                OR
+                ($2::integer IS NOT NULL AND s.lgd_code = $2)
+            )
+            AND d.districts_status = 1
+            AND s.state_status = 1
+         ORDER BY d.name ASC`,
+        [stateId, stateLgdCode]
     );
 
     return result.rows;
