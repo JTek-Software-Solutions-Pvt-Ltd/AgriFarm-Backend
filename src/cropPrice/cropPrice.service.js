@@ -8,7 +8,7 @@ const getLatestMandiPrices = async ({
     longitude = null,
     districtId = null,
     stateId = null,
-    limit = 10
+    limit = 1000000
 }) => {
 
     const query = `
