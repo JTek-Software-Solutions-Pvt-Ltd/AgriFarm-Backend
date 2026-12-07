@@ -126,7 +126,7 @@ export const locationPaths = {
     },
 
     // District list
-    "/api/stateList/districts": {
+    "/api/location/districtList": {
         get: {
             tags: ["Location"],
             summary: "Get district list",
