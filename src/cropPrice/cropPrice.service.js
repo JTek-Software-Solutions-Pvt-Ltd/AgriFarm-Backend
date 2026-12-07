@@ -266,6 +266,6 @@ export const getNearestMandisByCrop = async ({
         "No mandi prices found for this crop in the available location."
     );
 
-    error.statusCode = 404;
+    error.statusCode = 200;
     throw error;
 };
