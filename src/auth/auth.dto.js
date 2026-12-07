@@ -208,7 +208,15 @@ export const UpdateProfileDTO = {
             type: "number",
             nullable: true,            
             example: 78.4
-        }
+        },
+        state_code: {
+            type: "integer",
+            example: "1"
+        },
+        district_code: {
+            type: "integer",
+            example: "1"
+        },
     },
     minProperties: 1
 };
