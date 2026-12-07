@@ -472,8 +472,83 @@ export const getUserProfile = async (userId) => {
     return result.rows[0];
 };
 
-export const updateUserProfile = async (userId, profileData) => {
 
+export const updateUserProfile = async (userId, profileData) => {
+    const resolvedData = { ...profileData };
+
+    // 1. Resolve state_code to state_id
+    if (profileData.state_code !== undefined) {
+        const stateCode = Number(profileData.state_code);
+
+        if (!Number.isInteger(stateCode) || stateCode <= 0) {
+            const error = new Error("Valid state_code is required.");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const stateResult = await pool.query(
+            `SELECT id
+             FROM state
+             WHERE lgd_code = $1
+               AND state_status = 1
+             LIMIT 1`,
+            [stateCode]
+        );
+
+        if (stateResult.rows.length === 0) {
+            const error = new Error("State not found for the provided state_code.");
+            error.statusCode = 404;
+            throw error;
+        }
+
+        resolvedData.state_id = stateResult.rows[0].id;
+    }
+
+    // 2. Resolve district_code to district_id
+    if (profileData.district_code !== undefined) {
+        const districtCode = Number(profileData.district_code);
+
+        if (!Number.isInteger(districtCode) || districtCode <= 0) {
+            const error = new Error("Valid district_code is required.");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const districtResult = await pool.query(
+            `SELECT d.id, d.state_id
+             FROM districts d
+             JOIN state s ON s.id = d.state_id
+             WHERE d.lgd_code = $1
+               AND d.districts_status = 1
+               AND s.state_status = 1
+               AND (
+                   $2::INTEGER IS NULL
+                   OR d.state_id = $2
+               )
+             LIMIT 1`,
+            [
+                districtCode,
+                resolvedData.state_id ?? null
+            ]
+        );
+
+        if (districtResult.rows.length === 0) {
+            const error = new Error(
+                "District not found for the provided district_code or it does not belong to the selected state."
+            );
+            error.statusCode = 404;
+            throw error;
+        }
+
+        resolvedData.district_id = districtResult.rows[0].id;
+
+        // If state_code was not provided, use the district's state
+        if (resolvedData.state_id === undefined) {
+            resolvedData.state_id = districtResult.rows[0].state_id;
+        }
+    }
+
+    // 3. Allowed fields for users table
     const allowedFields = {
         full_name: "full_name",
         photo_url: "photo_url",
@@ -483,19 +558,19 @@ export const updateUserProfile = async (userId, profileData) => {
         country: "country",
         state_id: "state_id",
         district_id: "district_id",
-        village_id:"village_id",
+        village_id: "village_id",
         pincode: "pincode",
-        latitude:"latitude",
-        longitude:"longitude",
-        farm_holding:"farm_holding"
+        latitude: "latitude",
+        longitude: "longitude",
+        farm_holding: "farm_holding"
     };
 
     const updates = [];
     const values = [];
 
     for (const [field, column] of Object.entries(allowedFields)) {
-        if (profileData[field] !== undefined) {
-            values.push(profileData[field]);
+        if (resolvedData[field] !== undefined) {
+            values.push(resolvedData[field]);
             updates.push(`${column} = $${values.length}`);
         }
     }
