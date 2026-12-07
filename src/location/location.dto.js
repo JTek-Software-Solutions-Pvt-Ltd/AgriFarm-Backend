@@ -126,61 +126,41 @@ export const locationPaths = {
     },
 
     // District list
-    "/api/location/districtList": {
+    "/api/stateList/districts": {
         get: {
             tags: ["Location"],
             summary: "Get district list",
-            description: "Get districts based on state ID.",
-            operationId: "getDistrictList",
-
+            description:
+                "Fetch districts using either internal state_id or official state_lgd_code.",
             parameters: [
                 {
-                    name: "state_id",
                     in: "query",
-                    required: true,
+                    name: "state_id",
+                    required: false,
                     schema: {
                         type: "integer"
                     },
-                    example: 36
+                    description: "Internal state ID"
+                },
+                {
+                    in: "query",
+                    name: "state_lgd_code",
+                    required: false,
+                    schema: {
+                        type: "integer"
+                    },
+                    description: "Official LGD state code"
                 }
             ],
-
             responses: {
                 200: {
-                    description: "District list fetched successfully.",
-                    content: {
-                        "application/json": {
-                            schema: {
-                                type: "object",
-                                properties: {
-                                    success: {
-                                        type: "boolean",
-                                        example: true
-                                    },
-                                    message: {
-                                        type: "string",
-                                        example: "District list fetched successfully."
-                                    },
-                                    total: {
-                                        type: "integer",
-                                        example: 2
-                                    },
-                                    data: {
-                                        type: "array",
-                                        items: {
-                                            $ref: "#/components/schemas/District"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    description: "District list fetched successfully."
                 },
                 400: {
-                    description: "Valid state_id is required."
+                    description: "Provide either state_id or state_lgd_code."
                 },
                 500: {
-                    description: "Internal server error."
+                    description: "Unable to fetch district list."
                 }
             }
         }
