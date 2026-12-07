@@ -3,7 +3,7 @@ import pool from "../config/db.js";
 // Get states by country
 export const getStates = async (countryId) => {
     const result = await pool.query(
-        `SELECT id, country_id, name, code
+        `SELECT id, country_id, name, code,lgd_code
          FROM state
          WHERE country_id = $1 AND state_status=1 
          ORDER BY name ASC`,
