@@ -107,7 +107,7 @@ export const registerUser = async ({
         const existingUser = await pool.query(
             `SELECT
                 id, mobile, email, full_name, crop_id,
-                country, district, state, pincode, village,
+                country, district_id, state_id, pincode, village,
                 is_active, created_at
              FROM users
              WHERE mobile = $1`,
