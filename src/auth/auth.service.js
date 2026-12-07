@@ -440,7 +440,8 @@ export const getUserProfile = async (userId) => {
             u.longitude,
             u.latitude,
             u.imd_district_id,
-            u.city_forecast_station_code
+            u.city_forecast_station_code,
+            u.farm_holding
 
         FROM users u
 
@@ -485,7 +486,8 @@ export const updateUserProfile = async (userId, profileData) => {
         village_id:"village_id",
         pincode: "pincode",
         latitude:"latitude",
-        longitude:"longitude"
+        longitude:"longitude",
+        farm_holding:"farm_holding"
     };
 
     const updates = [];
@@ -524,7 +526,8 @@ export const updateUserProfile = async (userId, profileData) => {
             village_id,
             pincode,
             latitude,
-            longitude
+            longitude,
+            farm_holding
     `;
 
     const result = await pool.query(query, values);

@@ -203,6 +203,11 @@ export const UpdateProfileDTO = {
             minimum: -180,
             maximum: 180,
             example: 78.4867
+        },
+        farm_holding: {
+            type: "number",
+            nullable: true,            
+            example: 78.4
         }
     },
     minProperties: 1

@@ -199,14 +199,14 @@ export const getNearestMandisByCrop = async ({
 
     if (hasCoordinates) {
 
-        const rows = await getLatestMandiPrices({
-            cropId,
-            latitude,
-            longitude,
-            districtId: null,
-            stateId: effectiveStateId,
-            limit: 10
-        });
+      const rows = await getLatestMandiPrices({
+        cropId,
+        latitude,
+        longitude,
+        districtId: null,
+        stateId: stateId, // Only apply explicitly requested state filter
+        limit: 10
+    });
 
         if (rows.length) {
             return {
