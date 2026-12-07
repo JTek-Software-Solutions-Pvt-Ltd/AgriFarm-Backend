@@ -26,21 +26,21 @@ export const RegisterDTO = {
             default: "India",
             example: "India"
         },
-        district: {
-            type: "string",
-            example: "Hyderabad"
+        district_id: {
+            type: "integer",
+            example: "1"
         },
-        state: {
-            type: "string",
-            example: "Telangana"
+        state_id: {
+            type: "integer",
+            example: "1"
         },
         pincode: {
             type: "string",
             example: "500081"
         },
-        village: {
-            type: "string",
-            example: "Madhapur"
+        village_id: {
+            type: "integer",
+            example: "1"
         },
         latitude: {
             type: "number",
@@ -174,17 +174,17 @@ export const UpdateProfileDTO = {
             type: "string",
             example: "India"
         },
-        state: {
-            type: "string",
-            example: "Odisha"
+        state_id: {
+            type: "integer",
+            example: "1"
         },
-        district: {
-            type: "string",
-            example: "Cuttack"
+        district_id: {
+            type: "integer",
+            example: "1"
         },
-        village: {
-            type: "string",
-            example: "Madhapur"
+        village_id: {
+            type: "integer",
+            example: "1"
         },
         pincode: {
             type: "string",
