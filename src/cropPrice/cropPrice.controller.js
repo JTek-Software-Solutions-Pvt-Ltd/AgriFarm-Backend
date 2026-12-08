@@ -1,5 +1,5 @@
 import { importCropPricesFromFile } from "./cropPriceImport.service.js";
-import { getNearestMandisByCrop } from "./cropPrice.service.js";
+import { getNearestMandisByCrop,compareCropPrices } from "./cropPrice.service.js";
 export const importCropPrices = async (req, res, next) => {
     try {
         if (!req.file) {
