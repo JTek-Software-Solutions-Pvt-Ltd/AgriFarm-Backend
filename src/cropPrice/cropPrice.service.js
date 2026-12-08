@@ -396,5 +396,62 @@ export const compareCropPrices = async ({
         districtId
     ]);
 
-    return result.rows;
+    const mandiMap = new Map();
+
+for (const row of result.rows) {
+    if (!mandiMap.has(row.mandi_id)) {
+        mandiMap.set(row.mandi_id, {
+            mandi_id: row.mandi_id,
+            mandi_name: row.mandi_name,
+
+            crop_id: row.crop_id,
+            crop_name: row.crop_name,
+
+            district_id: row.district_id,
+            district_name: row.district_name,
+
+            state_id: row.state_id,
+            state_name: row.state_name,
+
+            price_history: []
+        });
+    }
+
+    const mandi = mandiMap.get(row.mandi_id);
+
+    mandi.price_history.push({
+        market_date: row.market_date,
+        variety: row.variety,
+        grade: row.grade,
+
+        min_price: Number(row.min_price),
+        max_price: Number(row.max_price),
+        modal_price: Number(row.modal_price),
+
+        arrival_quantity: row.arrival_quantity,
+        price_unit: row.price_unit,
+        source_name: row.source_name,
+
+        previous_market_date: row.previous_market_date,
+
+        previous_modal_price:
+            row.previous_modal_price === null
+                ? null
+                : Number(row.previous_modal_price),
+
+        price_difference:
+            row.price_difference === null
+                ? null
+                : Number(row.price_difference),
+
+        price_change_percentage:
+            row.price_change_percentage === null
+                ? null
+                : Number(row.price_change_percentage),
+
+        price_trend: row.price_trend
+    });
+}
+
+return Array.from(mandiMap.values());
 };

@@ -147,14 +147,14 @@ export const cropPriceComparison = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            message: "Crop price comparison retrieved successfully.",
+            message: "Mandi-wise crop price comparison retrieved successfully.",
             filters: {
                 crop_id: cropId,
                 days: numberOfDays,
                 state_id: stateId,
                 district_id: districtId
             },
-            total: data.length,
+            total_mandis: data.length,
             data
         });
 
