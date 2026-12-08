@@ -275,3 +275,126 @@ export const getNearestMandisByCrop = async ({
     error.statusCode = 200;
     throw error;
 };
+
+
+export const compareCropPrices = async ({
+    cropId,
+    days = 2,
+    stateId = null,
+    districtId = null
+}) => {
+
+    const query = `
+        WITH price_data AS (
+            SELECT
+                cp.crop_id,
+                c.name AS crop_name,
+                cp.mandi_id,
+                m.name AS mandi_name,
+
+                d.id AS district_id,
+                d.name AS district_name,
+
+                s.id AS state_id,
+                s.name AS state_name,
+
+                cp.market_date,
+                cp.variety,
+                cp.grade,
+                cp.min_price,
+                cp.max_price,
+                cp.modal_price,
+                cp.arrival_quantity,
+                cp.price_unit,
+                cp.source_name,
+
+                LAG(cp.modal_price) OVER (
+                    PARTITION BY
+                        cp.mandi_id,
+                        cp.variety,
+                        cp.grade,
+                        cp.source_name
+                    ORDER BY cp.market_date
+                ) AS previous_modal_price,
+
+                LAG(cp.market_date) OVER (
+                    PARTITION BY
+                        cp.mandi_id,
+                        cp.variety,
+                        cp.grade,
+                        cp.source_name
+                    ORDER BY cp.market_date
+                ) AS previous_market_date
+
+            FROM crop_price cp
+
+            JOIN crop c
+                ON c.id = cp.crop_id
+
+            JOIN mandi m
+                ON m.id = cp.mandi_id
+
+            JOIN districts d
+                ON d.id = m.district_id
+
+            JOIN state s
+                ON s.id = d.state_id
+
+            WHERE
+                cp.crop_id = $1
+
+                AND cp.market_date >=
+                    CURRENT_DATE - ($2::integer - 1)
+
+                AND cp.market_date <= CURRENT_DATE
+
+                AND ($3::integer IS NULL OR s.id = $3)
+
+                AND ($4::integer IS NULL OR d.id = $4)
+        )
+
+        SELECT
+            *,
+            ROUND(
+                (modal_price - previous_modal_price)::numeric,
+                2
+            ) AS price_difference,
+
+            CASE
+                WHEN previous_modal_price IS NOT NULL
+                     AND previous_modal_price <> 0
+                THEN ROUND(
+                    (
+                        (modal_price - previous_modal_price)
+                        / previous_modal_price
+                    ) * 100,
+                    2
+                )
+                ELSE NULL
+            END AS price_change_percentage,
+
+            CASE
+                WHEN previous_modal_price IS NULL THEN 'NO_PREVIOUS_DATA'
+                WHEN modal_price > previous_modal_price THEN 'INCREASED'
+                WHEN modal_price < previous_modal_price THEN 'DECREASED'
+                ELSE 'UNCHANGED'
+            END AS price_trend
+
+        FROM price_data
+
+        ORDER BY
+            mandi_name,
+            variety,
+            grade,
+            market_date DESC;
+    `;
+
+    const result = await pool.query(query, [
+        cropId,
+        days,
+        stateId,
+        districtId
+    ]);
+
+    return result.rows;
+};

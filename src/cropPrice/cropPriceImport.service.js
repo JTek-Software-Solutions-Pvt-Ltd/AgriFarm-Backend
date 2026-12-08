@@ -125,9 +125,9 @@ function parseMarketDate(value) {
 }
 
 
-
 function parseWorkbook(buffer, originalname) {
     const extension = path.extname(originalname || "").toLowerCase();
+
     if (![".csv", ".xlsx", ".xls"].includes(extension)) {
         throw new Error("Only CSV, XLSX and XLS files are supported.");
     }
@@ -139,15 +139,21 @@ function parseWorkbook(buffer, originalname) {
     });
 
     const firstSheet = workbook.SheetNames[0];
-    if (!firstSheet) throw new Error("The uploaded file has no worksheet.");
+
+    if (!firstSheet) {
+        throw new Error("The uploaded file has no worksheet.");
+    }
 
     const worksheet = workbook.Sheets[firstSheet];
+
     const rows = XLSX.utils.sheet_to_json(worksheet, {
         defval: null,
         raw: true
     });
 
-    if (!rows.length) throw new Error("The uploaded file contains no data rows.");
+    if (!rows.length) {
+        throw new Error("The uploaded file contains no data rows.");
+    }
 
     const requiredHeaders = [
         "state", "district", "market", "commodity", "marketDate",
@@ -155,15 +161,37 @@ function parseWorkbook(buffer, originalname) {
     ];
 
     const headers = Object.keys(rows[0]).map(normalizeKey);
+
     for (const field of requiredHeaders) {
         const aliases = HEADER_ALIASES[field].map(normalizeKey);
-        if (!aliases.some((alias) => headers.includes(alias))) {
-            throw new Error(`Missing required column: ${HEADER_ALIASES[field][0]}`);
+
+        if (!aliases.some(alias => headers.includes(alias))) {
+            throw new Error(
+                `Missing required column: ${HEADER_ALIASES[field][0]}`
+            );
         }
     }
 
+    // Debug market dates after header validation
+    rows.forEach((row, index) => {
+        const rawMarketDate = getCell(
+            row,
+            HEADER_ALIASES.marketDate
+        );
+
+        const parsedMarketDate = parseMarketDate(rawMarketDate);
+
+        console.log("Market date debug:", {
+            row: index + 1,
+            raw: rawMarketDate,
+            type: typeof rawMarketDate,
+            parsed: parsedMarketDate
+        });
+    });
+
     return rows;
 }
+
 
 async function findIndiaCountryId(client) {
     const result = await client.query(`

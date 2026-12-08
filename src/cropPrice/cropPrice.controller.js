@@ -77,3 +77,93 @@ export const getNearestMandis = async (req, res, next) => {
         next(error);
     }
 };
+
+
+
+export const cropPriceComparison = async (req, res) => {
+    try {
+        const {
+            crop_id,
+            days,
+            state_id,
+            district_id
+        } = req.body;
+
+        const cropId = Number(crop_id);
+        const numberOfDays = Number(days ?? 2);
+
+        const stateId = state_id == null || state_id === ""
+            ? null
+            : Number(state_id);
+
+        const districtId = district_id == null || district_id === ""
+            ? null
+            : Number(district_id);
+
+        if (!Number.isInteger(cropId) || cropId <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid crop_id is required."
+            });
+        }
+
+        if (
+            !Number.isInteger(numberOfDays) ||
+            numberOfDays < 1 ||
+            numberOfDays > 90
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "days must be between 1 and 90."
+            });
+        }
+
+        if (
+            stateId !== null &&
+            (!Number.isInteger(stateId) || stateId <= 0)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid state_id."
+            });
+        }
+
+        if (
+            districtId !== null &&
+            (!Number.isInteger(districtId) || districtId <= 0)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid district_id."
+            });
+        }
+
+        const data = await compareCropPrices({
+            cropId,
+            days: numberOfDays,
+            stateId,
+            districtId
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Crop price comparison retrieved successfully.",
+            filters: {
+                crop_id: cropId,
+                days: numberOfDays,
+                state_id: stateId,
+                district_id: districtId
+            },
+            total: data.length,
+            data
+        });
+
+    } catch (error) {
+        console.error("Crop price comparison error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to retrieve crop price comparison."
+        });
+    }
+};
