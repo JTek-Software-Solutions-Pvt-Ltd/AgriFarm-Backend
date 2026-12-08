@@ -21,10 +21,10 @@ export const RegisterDTO = {
             nullable: true,
             example: 1
         },
-        country: {
-            type: "string",
-            default: "India",
-            example: "India"
+        country_id: {
+            type: "integer",
+            default: "1",
+            example: "1"
         },
         district_id: {
             type: "integer",
@@ -105,9 +105,13 @@ export const UserProfileResponse = {
                     example: "Rice",
                     nullable: true
                 },
-                country: {
+                country_id: {
                     type: "string",
                     example: "India"
+                },
+                country: {
+                    type: "integer",
+                    example: "1"
                 },
                 state: {
                     type: "string",
@@ -145,6 +149,7 @@ export const UserProfileResponse = {
 };
 
 
+
 export const UpdateProfileDTO = {
     type: "object",
     properties: {
@@ -168,23 +173,23 @@ export const UpdateProfileDTO = {
         },
         crop_id: {
             type: "integer",
-            example: 1
+            example: 124
         },
-        country: {
-            type: "string",
-            example: "India"
+        country_id: {
+            type: "integer",
+            example: "1"
         },
         state_id: {
             type: "integer",
-            example: "1"
+            example: 55
         },
         district_id: {
             type: "integer",
-            example: "1"
+            example: 75
         },
         village_id: {
             type: "integer",
-            example: "1"
+            example: 1
         },
         pincode: {
             type: "string",
@@ -206,16 +211,34 @@ export const UpdateProfileDTO = {
         },
         farm_holding: {
             type: "number",
-            nullable: true,            
-            example: 78.4
+            nullable: true,
+            example: 6.5
         },
         state_code: {
             type: "integer",
-            example: "1"
+            example: 36,
+            description: "State LGD code. Resolved to internal state_id."
         },
         district_code: {
             type: "integer",
-            example: "1"
+            example: 75,
+            description: "District LGD code. Resolved to internal district_id."
+        },
+
+        // Farming details (user_farming_details table)
+        crop_variety: {
+            type: "string",
+            example: "dfiiff"
+        },
+        cultivation_start_date: {
+            type: "string",
+            format: "date",
+            example: "2026-12-01"
+        },
+        expected_harvest_date: {
+            type: "string",
+            format: "date",
+            example: "2027-05-21"
         },
         farming_type: {
             type: "string",
@@ -223,19 +246,24 @@ export const UpdateProfileDTO = {
         },
         irrigation_method: {
             type: "string",
-            example: "Sprinkler"
+            example: "Canal"
         },
         soil_type: {
             type: "string",
-            example: "Black"
+            example: "Alluvial"
+        },
+        sowing_method: {
+            type: "string",
+            example: "Direct seeding"
         },
         water_source: {
             type: "string",
-            example: "Rainwater"
-        },
+            example: "Borewell"
+        }
     },
     minProperties: 1
 };
+
 
 
 export const SendOTPDTO = {

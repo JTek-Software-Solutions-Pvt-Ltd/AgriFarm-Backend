@@ -11,6 +11,7 @@ import {
 } from "../utils/azureBlob.service.js";
 
 
+
 export const register = async (req, res) => {
     try {
         const {
@@ -18,11 +19,11 @@ export const register = async (req, res) => {
             email,
             full_name,
             crop_id,
-            country,
-            district,
-            state,
+            country_id,
+            state_id,
+            district_id,
+            village_id,
             pincode,
-            village,
             latitude,
             longitude
         } = req.body;
@@ -51,7 +52,24 @@ export const register = async (req, res) => {
             });
         }
 
-        // Validate latitude and longitude
+        // Validate location IDs when supplied
+        for (const [field, value] of Object.entries({
+            state_id,
+            district_id,
+            village_id
+        })) {
+            if (
+                value !== undefined &&
+                value !== null &&
+                (!Number.isInteger(Number(value)) || Number(value) <= 0)
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: `Invalid ${field}. Must be a positive integer.`
+                });
+            }
+        }
+
         if (
             latitude !== undefined &&
             (!Number.isFinite(Number(latitude)) ||
@@ -77,24 +95,21 @@ export const register = async (req, res) => {
         }
 
         const result = await registerUser({
-            mobile,
-            email,
-            full_name,
-            crop_id,
-            country,
-            district,
-            state,
-            pincode,
-            village,
-            latitude,
-            longitude
-        });
+            ...req.body,
+            mobile: mobile.trim(),
+            state_id: state_id == null ? null : Number(state_id),
+            district_id: district_id == null ? null : Number(district_id),
+            village_id:
+                village_id == null || village_id === ""
+                    ? null
+                    : Number(village_id)
+                    });
 
         if (result.alreadyRegistered) {
             return res.status(409).json({
                 success: false,
                 alreadyRegistered: true,
-                message: "This mobile number is already registered.",
+                message: "User already exists.",
                 data: result.user
             });
         }
@@ -111,14 +126,15 @@ export const register = async (req, res) => {
         if (error.code === "23505") {
             return res.status(409).json({
                 success: false,
-                message: "Email address is already registered."
+                alreadyRegistered: true,
+                message: "User already exists."
             });
         }
 
         if (error.code === "23503") {
             return res.status(400).json({
                 success: false,
-                message: "Invalid crop ID."
+                message: "Invalid crop, state, district, or village ID."
             });
         }
 
@@ -130,6 +146,7 @@ export const register = async (req, res) => {
         });
     }
 };
+
 export const requestOTP = async (req, res, next) => {
     try {
         const { mobile, email } = req.body;
