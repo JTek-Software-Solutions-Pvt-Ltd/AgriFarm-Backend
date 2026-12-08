@@ -197,28 +197,34 @@ export const getNearestMandisByCrop = async ({
     // 2. If coordinates exist, find nearest 10 mandis.
     // Explicit state/district filters are applied only when supplied.
 
+    // 2. If coordinates exist, find nearest 10 mandis.
+    // Apply selected district/state filters when supplied.
+
     if (hasCoordinates) {
 
-      const rows = await getLatestMandiPrices({
-        cropId,
-        latitude,
-        longitude,
-        districtId: null,
-        stateId: stateId, // Only apply explicitly requested state filter
-        limit: 10
-    });
+        const rows = await getLatestMandiPrices({
+            cropId,
+            latitude,
+            longitude,
+            districtId: districtId ?? null,
+            stateId: stateId ?? null,
+            limit: 10
+        });
 
         if (rows.length) {
             return {
-                searchType: "nearest",
-                message: "Nearest mandis retrieved successfully.",
+                searchType: districtId
+                    ? "district_nearest"
+                    : stateId
+                        ? "state_nearest"
+                        : "nearest",
+                message: districtId
+                    ? "Nearest mandis in the selected district retrieved successfully."
+                    : "Nearest mandis retrieved successfully.",
                 total: rows.length,
                 data: rows
             };
         }
-
-        // No geocoded mandis with matching crop prices.
-        // Continue with district/state fallback.
     }
 
     // 3. If coordinates are unavailable, try district first.
