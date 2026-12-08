@@ -441,7 +441,11 @@ export const getUserProfile = async (userId) => {
             u.latitude,
             u.imd_district_id,
             u.city_forecast_station_code,
-            u.farm_holding
+            u.farm_holding,
+            u.farming_type,
+            u.irrigation_method,
+            u.soil_type,
+            u.water_source
 
         FROM users u
 
@@ -471,7 +475,6 @@ export const getUserProfile = async (userId) => {
 
     return result.rows[0];
 };
-
 
 export const updateUserProfile = async (userId, profileData) => {
     const resolvedData = { ...profileData };
@@ -562,12 +565,19 @@ export const updateUserProfile = async (userId, profileData) => {
         pincode: "pincode",
         latitude: "latitude",
         longitude: "longitude",
-        farm_holding: "farm_holding"
+        farm_holding: "farm_holding",
+
+        // Farming details
+        farming_type: "farming_type",
+        irrigation_method: "irrigation_method",
+        soil_type: "soil_type",
+        water_source: "water_source"
     };
 
     const updates = [];
     const values = [];
 
+    // Only update fields explicitly provided in the payload
     for (const [field, column] of Object.entries(allowedFields)) {
         if (resolvedData[field] !== undefined) {
             values.push(resolvedData[field]);
@@ -602,7 +612,11 @@ export const updateUserProfile = async (userId, profileData) => {
             pincode,
             latitude,
             longitude,
-            farm_holding
+            farm_holding,
+            farming_type,
+            irrigation_method,
+            soil_type,
+            water_source
     `;
 
     const result = await pool.query(query, values);
@@ -615,3 +629,4 @@ export const updateUserProfile = async (userId, profileData) => {
 
     return result.rows[0];
 };
+

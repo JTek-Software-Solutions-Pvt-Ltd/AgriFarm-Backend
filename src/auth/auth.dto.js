@@ -217,6 +217,22 @@ export const UpdateProfileDTO = {
             type: "integer",
             example: "1"
         },
+        farming_type: {
+            type: "string",
+            example: "Organic"
+        },
+        irrigation_method: {
+            type: "string",
+            example: "Sprinkler"
+        },
+        soil_type: {
+            type: "string",
+            example: "Black"
+        },
+        water_source: {
+            type: "string",
+            example: "Rainwater"
+        },
     },
     minProperties: 1
 };
