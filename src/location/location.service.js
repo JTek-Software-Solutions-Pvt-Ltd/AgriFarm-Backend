@@ -227,7 +227,33 @@ export const uploadVillageData = async (fileBuffer) => {
             });
         }
     }
+    if (conflictingVillages.size) {
+        console.log(
+            "Conflicting Village Codes:",
+            [...conflictingVillages.keys()]
+        );
 
+        console.table(
+            [...conflictingVillages.values()].map(item => ({
+                village_code: item.village_code,
+                first_district: item.existing_record.districtName,
+                second_district: item.duplicate_record.districtName,
+                first_subdistrict: item.existing_record.subdistrictName,
+                second_subdistrict: item.duplicate_record.subdistrictName,
+                first_village: item.existing_record.villageName,
+                second_village: item.duplicate_record.villageName
+            }))
+        );
+
+        const error = new Error(
+            "Duplicate village codes have different details in the uploaded CSV."
+        );
+
+        error.statusCode = 422;
+        error.conflicting_villages = [...conflictingVillages.values()];
+
+        throw error;
+    }
     if (conflictingVillages.size) {
         const error = new Error(
             "Duplicate village codes have different details in the uploaded CSV."
