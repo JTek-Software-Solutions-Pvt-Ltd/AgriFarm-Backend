@@ -92,6 +92,7 @@ const toInteger = (value, fieldName) => {
     return number;
 };
 
+
 export const uploadVillageData = async (fileBuffer) => {
     if (!fileBuffer || !Buffer.isBuffer(fileBuffer)) {
         throw new Error("Valid CSV file is required.");
@@ -112,21 +113,7 @@ export const uploadVillageData = async (fileBuffer) => {
         defval: "",
         raw: false
     });
-    if (!rawRows.length) {
-        throw new Error("No village records found in CSV.");
-    }
-    const uniqueRows = Array.from(
-        new Map(
-            rawRows.map(row => [
-                JSON.stringify(
-                    Object.keys(row)
-                        .sort()
-                        .map(key => row[key])
-                ),
-                row
-            ])
-        ).values()
-    );
+
     if (!rawRows.length) {
         throw new Error("No village records found in CSV.");
     }
@@ -155,7 +142,8 @@ export const uploadVillageData = async (fileBuffer) => {
         );
     }
 
-    const rows = uniqueRows.map(row => {
+    // Normalize all CSV records.
+    const normalizedRows = rawRows.map(row => {
         const normalized = {};
 
         for (const [key, value] of Object.entries(row)) {
@@ -165,8 +153,15 @@ export const uploadVillageData = async (fileBuffer) => {
         return {
             stateCode: toInteger(normalized.statecode, "stateCode"),
             stateName: String(normalized.statenameenglish).trim(),
-            districtCode: toInteger(normalized.districtcode, "districtCode"),
-            districtName: String(normalized.districtnameenglish).trim(),
+
+            districtCode: toInteger(
+                normalized.districtcode,
+                "districtCode"
+            ),
+            districtName: String(
+                normalized.districtnameenglish
+            ).trim(),
+
             subdistrictCode: toInteger(
                 normalized.subdistrictcode,
                 "subdistrictCode"
@@ -174,28 +169,91 @@ export const uploadVillageData = async (fileBuffer) => {
             subdistrictName: String(
                 normalized.subdistrictnameenglish
             ).trim(),
-            villageCode: toInteger(normalized.villagecode, "villageCode"),
+
+            villageCode: toInteger(
+                normalized.villagecode,
+                "villageCode"
+            ),
             villageName: String(
                 normalized.villagenameenglish
             ).trim(),
-            pincode: String(normalized.pincode || "").trim() || null
+
+            pincode: String(
+                normalized.pincode || ""
+            ).trim() || null
         };
     });
 
+    // Remove duplicate village codes.
+    // Identical records are skipped.
+    // Different records with the same village code are reported as conflicts.
+    const villageMap = new Map();
+    const conflictingVillages = new Map();
+
+    for (const row of normalizedRows) {
+        const existing = villageMap.get(row.villageCode);
+
+        if (!existing) {
+            villageMap.set(row.villageCode, row);
+            continue;
+        }
+
+        const existingDetails = [
+            existing.stateCode,
+            existing.districtCode,
+            existing.subdistrictCode,
+            existing.villageName,
+            existing.subdistrictName,
+            existing.pincode
+        ];
+
+        const currentDetails = [
+            row.stateCode,
+            row.districtCode,
+            row.subdistrictCode,
+            row.villageName,
+            row.subdistrictName,
+            row.pincode
+        ];
+
+        if (
+            JSON.stringify(existingDetails) !==
+            JSON.stringify(currentDetails)
+        ) {
+            conflictingVillages.set(row.villageCode, {
+                village_code: row.villageCode,
+                existing_record: existing,
+                duplicate_record: row
+            });
+        }
+    }
+
+    if (conflictingVillages.size) {
+        const error = new Error(
+            "Duplicate village codes have different details in the uploaded CSV."
+        );
+
+        error.statusCode = 422;
+        error.conflicting_villages = [
+            ...conflictingVillages.values()
+        ];
+
+        throw error;
+    }
+
+    const rows = [...villageMap.values()];
+
+    const duplicateRowsRemoved = rawRows.length - rows.length;
+
     // A state-wise upload must contain exactly one state.
-    const stateCodes = [...new Set(rows.map(row => row.stateCode))];
+    const stateCodes = [
+        ...new Set(rows.map(row => row.stateCode))
+    ];
 
     if (stateCodes.length !== 1) {
         throw new Error(
             "Upload one state's village CSV at a time."
         );
-    }
-
-    // Prevent duplicate village codes within the uploaded file.
-    const villageCodes = rows.map(row => row.villageCode);
-
-    if (new Set(villageCodes).size !== villageCodes.length) {
-        throw new Error("Duplicate villageCode found in uploaded CSV.");
     }
 
     const stateCode = stateCodes[0];
@@ -328,7 +386,9 @@ export const uploadVillageData = async (fileBuffer) => {
             state_id: state.id,
             state_lgd_code: state.lgd_code,
             state_name: state.name,
-            total_records: rows.length,
+            total_records: rawRows.length,
+            duplicate_rows_removed: duplicateRowsRemoved,
+            unique_records: rows.length,
             processed_records: processed
         };
 
@@ -340,3 +400,4 @@ export const uploadVillageData = async (fileBuffer) => {
         client.release();
     }
 };
+
