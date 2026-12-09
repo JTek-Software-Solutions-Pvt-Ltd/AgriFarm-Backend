@@ -112,7 +112,21 @@ export const uploadVillageData = async (fileBuffer) => {
         defval: "",
         raw: false
     });
-
+    if (!rawRows.length) {
+        throw new Error("No village records found in CSV.");
+    }
+    const uniqueRows = Array.from(
+        new Map(
+            rawRows.map(row => [
+                JSON.stringify(
+                    Object.keys(row)
+                        .sort()
+                        .map(key => row[key])
+                ),
+                row
+            ])
+        ).values()
+    );
     if (!rawRows.length) {
         throw new Error("No village records found in CSV.");
     }
@@ -141,7 +155,7 @@ export const uploadVillageData = async (fileBuffer) => {
         );
     }
 
-    const rows = rawRows.map(row => {
+    const rows = uniqueRows.map(row => {
         const normalized = {};
 
         for (const [key, value] of Object.entries(row)) {
