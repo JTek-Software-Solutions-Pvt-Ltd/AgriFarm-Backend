@@ -93,6 +93,7 @@ const toInteger = (value, fieldName) => {
 };
 
 
+
 export const uploadVillageData = async (fileBuffer) => {
     if (!fileBuffer || !Buffer.isBuffer(fileBuffer)) {
         throw new Error("Valid CSV file is required.");
@@ -185,26 +186,27 @@ export const uploadVillageData = async (fileBuffer) => {
     });
 
     // Remove duplicate village codes.
-    // Identical records are skipped.
-    // Different records with the same village code are reported as conflicts.
+    // Different pincodes are allowed for the same village.
+    // Keep the first non-empty pincode.
     const villageMap = new Map();
     const conflictingVillages = new Map();
+    const differentPincodes = [];
 
     for (const row of normalizedRows) {
         const existing = villageMap.get(row.villageCode);
 
         if (!existing) {
-            villageMap.set(row.villageCode, row);
+            villageMap.set(row.villageCode, { ...row });
             continue;
         }
 
+        // Compare village identity details, excluding pincode.
         const existingDetails = [
             existing.stateCode,
             existing.districtCode,
             existing.subdistrictCode,
             existing.villageName,
-            existing.subdistrictName,
-            existing.pincode
+            existing.subdistrictName
         ];
 
         const currentDetails = [
@@ -212,8 +214,7 @@ export const uploadVillageData = async (fileBuffer) => {
             row.districtCode,
             row.subdistrictCode,
             row.villageName,
-            row.subdistrictName,
-            row.pincode
+            row.subdistrictName
         ];
 
         if (
@@ -225,8 +226,38 @@ export const uploadVillageData = async (fileBuffer) => {
                 existing_record: existing,
                 duplicate_record: row
             });
+
+            continue;
+        }
+
+        // Log different pincodes for the same village.
+        if (
+            existing.pincode &&
+            row.pincode &&
+            existing.pincode !== row.pincode
+        ) {
+            differentPincodes.push({
+                village_code: row.villageCode,
+                village_name: row.villageName,
+                first_pincode: existing.pincode,
+                duplicate_pincode: row.pincode
+            });
+        }
+
+        // If the first record has no pincode, use the next non-empty one.
+        if (!existing.pincode && row.pincode) {
+            existing.pincode = row.pincode;
         }
     }
+
+    // Log different pincodes.
+    if (differentPincodes.length) {
+        console.log("Village codes with different pincodes:");
+
+        console.table(differentPincodes);
+    }
+
+    // Reject genuine village mapping conflicts.
     if (conflictingVillages.size) {
         console.log(
             "Conflicting Village Codes:",
@@ -246,17 +277,7 @@ export const uploadVillageData = async (fileBuffer) => {
         );
 
         const error = new Error(
-            "Duplicate village codes have different details in the uploaded CSV."
-        );
-
-        error.statusCode = 422;
-        error.conflicting_villages = [...conflictingVillages.values()];
-
-        throw error;
-    }
-    if (conflictingVillages.size) {
-        const error = new Error(
-            "Duplicate village codes have different details in the uploaded CSV."
+            "Duplicate village codes have different district, subdistrict or village details."
         );
 
         error.statusCode = 422;
@@ -390,7 +411,10 @@ export const uploadVillageData = async (fileBuffer) => {
                     subdistrict_lgd_code =
                         EXCLUDED.subdistrict_lgd_code,
                     subdistrict_name = EXCLUDED.subdistrict_name,
-                    pincode = EXCLUDED.pincode,
+                    pincode = COALESCE(
+                        EXCLUDED.pincode,
+                        public.village.pincode
+                    ),
                     updated_at = CURRENT_TIMESTAMP
                 `,
                 [
@@ -414,6 +438,7 @@ export const uploadVillageData = async (fileBuffer) => {
             state_name: state.name,
             total_records: rawRows.length,
             duplicate_rows_removed: duplicateRowsRemoved,
+            different_pincode_records: differentPincodes.length,
             unique_records: rows.length,
             processed_records: processed
         };
@@ -426,4 +451,5 @@ export const uploadVillageData = async (fileBuffer) => {
         client.release();
     }
 };
+
 
