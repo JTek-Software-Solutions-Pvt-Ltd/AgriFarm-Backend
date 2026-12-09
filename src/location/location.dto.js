@@ -57,6 +57,44 @@ export const locationSchemas = {
                 example: "Madhapur"
             }
         }
+    },
+    UploadVillageResponse: {
+        type: "object",
+        properties: {
+            success: {
+                type: "boolean",
+                example: true
+            },
+            message: {
+                type: "string",
+                example: "Village data uploaded successfully."
+            },
+            data: {
+                type: "object",
+                properties: {
+                    state_id: {
+                        type: "integer",
+                        example: 80
+                    },
+                    state_lgd_code: {
+                        type: "integer",
+                        example: 35
+                    },
+                    state_name: {
+                        type: "string",
+                        example: "Andaman and Nicobar Islands"
+                    },
+                    total_records: {
+                        type: "integer",
+                        example: 559
+                    },
+                    processed_records: {
+                        type: "integer",
+                        example: 559
+                    }
+                }
+            }
+        }
     }
 };
 
@@ -225,5 +263,56 @@ export const locationPaths = {
                 }
             }
         }
-    }
+    },
+    // Upload village data state-wise
+    "/api/location/upload": {
+        post: {
+            tags: ["Location"],
+            summary: "Upload village data state-wise",
+            description:
+                "Upload a state-wise LGD village CSV file. Village records are mapped to the state and district using their official LGD codes. Existing villages are updated using village LGD codes.",
+            operationId: "uploadVillageData",
+
+            requestBody: {
+                required: true,
+                content: {
+                    "multipart/form-data": {
+                        schema: {
+                            type: "object",
+                            required: ["file"],
+                            properties: {
+                                file: {
+                                    type: "string",
+                                    format: "binary",
+                                    description: "State-wise village CSV file"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+
+            responses: {
+                200: {
+                    description: "Village data uploaded successfully.",
+                    content: {
+                        "application/json": {
+                            schema: {
+                                $ref: "#/components/schemas/UploadVillageResponse"
+                            }
+                        }
+                    }
+                },
+                400: {
+                    description: "CSV file is required or invalid."
+                },
+                422: {
+                    description: "District LGD code mapping validation failed."
+                },
+                500: {
+                    description: "Failed to upload village data."
+                }
+            }
+        }
+    },
 };

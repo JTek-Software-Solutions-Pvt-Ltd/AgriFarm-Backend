@@ -1,7 +1,8 @@
 import {
     getStates,
     getDistricts,
-    getVillages
+    getVillages,
+    uploadVillageData
 } from "./location.service.js";
 
 // State list
@@ -107,6 +108,36 @@ export const villageList = async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "Unable to fetch village list."
+        });
+    }
+};
+
+export const uploadVillageDataController = async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({
+                success: false,
+                message: "Please upload a CSV file."
+            });
+        }
+
+        const result = await uploadVillageData(req.file.buffer);
+
+        return res.status(200).json({
+            success: true,
+            message: "Village data uploaded successfully.",
+            data: result
+        });
+
+    } catch (error) {
+        console.error("Village upload error:", error);
+
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Failed to upload village data.",
+            ...(error.unmatched_districts && {
+                unmatched_districts: error.unmatched_districts
+            })
         });
     }
 };
