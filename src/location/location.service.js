@@ -455,7 +455,9 @@ export const getVillages = async ({
             v.lgd_code AS village_lgd_code,
             v.subdistrict_lgd_code,
             v.subdistrict_name,
-            v.pincode
+            v.pincode,
+            d.name as district_name,
+            s.name as state_name
         FROM village v
         JOIN districts d
             ON d.id = v.district_id
