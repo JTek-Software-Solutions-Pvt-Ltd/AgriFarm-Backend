@@ -3,6 +3,7 @@ import {
     getDistricts,
     getVillages,
     uploadVillageData
+   
 } from "./location.service.js";
 
 // State list
@@ -82,36 +83,6 @@ export const districtList = async (req, res) => {
     }
 };
 
-// Village list
-export const villageList = async (req, res) => {
-    try {
-        const districtId = Number(req.query.district_id);
-
-        if (!Number.isInteger(districtId) || districtId <= 0) {
-            return res.status(400).json({
-                success: false,
-                message: "Valid district_id is required."
-            });
-        }
-
-        const villages = await getVillages(districtId);
-
-        return res.status(200).json({
-            success: true,
-            message: "Village list fetched successfully.",
-            total: villages.length,
-            data: villages
-        });
-    } catch (error) {
-        console.error("Village list error:", error);
-
-        return res.status(500).json({
-            success: false,
-            message: "Unable to fetch village list."
-        });
-    }
-};
-
 export const uploadVillageDataController = async (req, res) => {
     try {
         if (!req.file) {
@@ -138,6 +109,85 @@ export const uploadVillageDataController = async (req, res) => {
             ...(error.unmatched_districts && {
                 unmatched_districts: error.unmatched_districts
             })
+        });
+    }
+};
+
+
+export const villageList = async (req, res) => {
+    try {
+        const stateId = req.query.state_id
+            ? Number(req.query.state_id)
+            : null;
+
+        const districtId = req.query.district_id
+            ? Number(req.query.district_id)
+            : null;
+
+        const pincode = req.query.pincode
+            ? String(req.query.pincode).trim()
+            : null;
+
+        // At least one filter is required.
+        if (
+            stateId === null &&
+            districtId === null &&
+            pincode === null
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "At least one parameter (state_id, district_id or pincode) is required."
+            });
+        }
+
+        if (
+            stateId !== null &&
+            (!Number.isInteger(stateId) || stateId <= 0)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid state_id is required."
+            });
+        }
+
+        if (
+            districtId !== null &&
+            (!Number.isInteger(districtId) || districtId <= 0)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid district_id is required."
+            });
+        }
+
+        if (pincode !== null && !/^[1-9]\d{5}$/.test(pincode)) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid six-digit pincode is required."
+            });
+        }
+
+        const villages = await getVillages({
+            stateId,
+            districtId,
+            pincode
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: villages.length
+                ? "Village list fetched successfully."
+                : "No villages found.",
+            total: villages.length,
+            data: villages
+        });
+
+    } catch (error) {
+        console.error("Village list error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch village list."
         });
     }
 };

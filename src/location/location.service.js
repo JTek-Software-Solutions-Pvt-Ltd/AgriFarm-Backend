@@ -42,18 +42,6 @@ export const getDistricts = async ({
     return result.rows;
 };
 
-// Get villages by district
-export const getVillages = async (districtId) => {
-    const result = await pool.query(
-        `SELECT id, district_id, name
-         FROM village
-         WHERE district_id = $1
-         ORDER BY name ASC`,
-        [districtId]
-    );
-
-    return result.rows;
-};
 
 // Validate selected country, state, district and village
 export const validateLocation = async ({
@@ -452,4 +440,42 @@ export const uploadVillageData = async (fileBuffer) => {
     }
 };
 
+
+export const getVillages = async ({
+    stateId = null,
+    districtId = null,
+    pincode = null
+}) => {
+    const query = `
+        SELECT
+            v.id,
+            v.district_id,
+            d.state_id,
+            v.name AS village_name,
+            v.lgd_code AS village_lgd_code,
+            v.subdistrict_lgd_code,
+            v.subdistrict_name,
+            v.pincode
+        FROM village v
+        JOIN districts d
+            ON d.id = v.district_id
+        JOIN state s
+            ON s.id = d.state_id
+        WHERE ($1::INTEGER IS NULL OR d.state_id = $1)
+          AND ($2::INTEGER IS NULL OR d.id = $2)
+          AND ($3::VARCHAR IS NULL OR v.pincode = $3)
+          AND v.village_status = 1
+          AND d.districts_status = 1
+          AND s.state_status = 1
+        ORDER BY v.name ASC
+    `;
+
+    const result = await pool.query(query, [
+        stateId,
+        districtId,
+        pincode
+    ]);
+
+    return result.rows;
+};
 

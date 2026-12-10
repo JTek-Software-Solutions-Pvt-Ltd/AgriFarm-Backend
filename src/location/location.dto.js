@@ -205,22 +205,45 @@ export const locationPaths = {
     },
 
     // Village list
+    
     "/api/location/villageList": {
         get: {
             tags: ["Location"],
             summary: "Get village list",
-            description: "Get villages based on district ID.",
+            description: "Get villages based on state_id, district_id and/or pincode. At least one parameter is required. Multiple parameters can be combined.",
             operationId: "getVillageList",
 
             parameters: [
                 {
+                    name: "state_id",
+                    in: "query",
+                    required: false,
+                    schema: {
+                        type: "integer",
+                        example: 54
+                    },
+                    description: "Internal state ID"
+                },
+                {
                     name: "district_id",
                     in: "query",
-                    required: true,
+                    required: false,
                     schema: {
-                        type: "integer"
+                        type: "integer",
+                        example: 520
                     },
-                    example: 520
+                    description: "Internal district ID"
+                },
+                {
+                    name: "pincode",
+                    in: "query",
+                    required: false,
+                    schema: {
+                        type: "string",
+                        pattern: "^[1-9][0-9]{5}$",
+                        example: "751001"
+                    },
+                    description: "Six-digit India Post PIN code"
                 }
             ],
 
@@ -256,7 +279,7 @@ export const locationPaths = {
                     }
                 },
                 400: {
-                    description: "Valid district_id is required."
+                    description: "At least one valid filter parameter is required."
                 },
                 500: {
                     description: "Internal server error."
@@ -264,6 +287,7 @@ export const locationPaths = {
             }
         }
     },
+
     // Upload village data state-wise
     "/api/location/upload": {
         post: {
