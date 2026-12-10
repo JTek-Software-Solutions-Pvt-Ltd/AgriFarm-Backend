@@ -1026,3 +1026,75 @@ export const updateUserProfile = async (userId, profileData) => {
         client.release();
     }
 };
+
+
+export const saveUserFarmingDetails = async (userId, input = {}) => {
+    const allowedFields = [
+        "crop_variety",
+        "cultivation_start_date",
+        "expected_harvest_date",
+        "farming_type",
+        "irrigation_method",
+        "soil_type",
+        "sowing_method",
+        "water_source",
+        "farm_holding"
+    ];
+
+    const cropId = Number(input.crop_id);
+
+    if (!Number.isInteger(cropId) || cropId <= 0) {
+        const error = new Error("Valid crop_id is required.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const userResult = await pool.query(
+        `SELECT id FROM users WHERE id = $1 LIMIT 1`,
+        [userId]
+    );
+
+    if (userResult.rows.length === 0) {
+        const error = new Error("User not found.");
+        error.statusCode = 404;
+        throw error;
+    }
+
+    const suppliedFields = allowedFields.filter(
+        field => Object.prototype.hasOwnProperty.call(input, field)
+            && input[field] !== undefined
+    );
+
+    const columns = ["user_id", "crop_id", ...suppliedFields];
+
+    const values = [
+        userId,
+        cropId,
+        ...suppliedFields.map(field => input[field])
+    ];
+
+    const placeholders = values.map(
+        (_, index) => `$${index + 1}`
+    );
+
+    const conflictUpdates = suppliedFields.map(
+        field => `${field} = EXCLUDED.${field}`
+    );
+
+    conflictUpdates.push("updated_at = CURRENT_TIMESTAMP");
+
+    const query = `
+        INSERT INTO user_farming_details (
+            ${columns.join(", ")}
+        )
+        VALUES (${placeholders.join(", ")})
+        ON CONFLICT (user_id, crop_id)
+        DO UPDATE SET
+            ${conflictUpdates.join(", ")}
+        RETURNING *
+    `;
+
+    const result = await pool.query(query, values);
+
+    return result.rows[0];
+};

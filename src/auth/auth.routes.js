@@ -3,7 +3,7 @@ import multer from "multer";
 import {
     register,
     requestOTP,
-    verifyOTP,userProfile,updateProfile
+    verifyOTP,userProfile,updateProfile,saveUserFarmingDetailsController
 } from "./auth.controller.js";
 import { authenticateToken } from "../middleware/auth.middleware.js";
 
@@ -53,5 +53,9 @@ router.put(
     profilePhotoUpload.single("photo_url"),
     updateProfile
 );
-
+router.post(
+    "/farmingDetails",
+    authenticateToken,
+    saveUserFarmingDetailsController
+);
 export default router;

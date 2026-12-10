@@ -65,6 +65,7 @@ const swaggerSpec = {
             ...imdSchemas,
             ...locationSchemas,
             ...cropPriceComparisonSchemas
+            
         }
     },
 
