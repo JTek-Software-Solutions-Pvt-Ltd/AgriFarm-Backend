@@ -307,6 +307,7 @@ export const AuthResponseDTO = {
     }
 };
 
+
 export const UserFarmingDetailsDTO = {
     type: "object",
     required: ["crop_id"],
@@ -316,6 +317,34 @@ export const UserFarmingDetailsDTO = {
             example: 1,
             description: "Crop ID"
         },
+
+        // Crop-wise location
+        state_id: {
+            type: "integer",
+            nullable: true,
+            example: 54,
+            description: "State ID where this crop is cultivated"
+        },
+        district_id: {
+            type: "integer",
+            nullable: true,
+            example: 133,
+            description: "District ID where this crop is cultivated"
+        },
+        village_id: {
+            type: "integer",
+            nullable: true,
+            example: 1001,
+            description: "Village ID where this crop is cultivated"
+        },
+        pincode: {
+            type: "string",
+            nullable: true,
+            example: "751001",
+            description: "Pincode of the crop cultivation location"
+        },
+
+        // Crop-wise farming information
         crop_variety: {
             type: "string",
             nullable: true,
@@ -366,6 +395,7 @@ export const UserFarmingDetailsDTO = {
         }
     }
 };
+
 
 export const authSchemas = {
     RegisterDTO,

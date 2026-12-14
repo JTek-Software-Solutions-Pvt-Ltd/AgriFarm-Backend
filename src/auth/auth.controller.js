@@ -297,9 +297,9 @@ export const updateProfile = async (req, res, next) => {
     }
 };
 
+
 export const saveUserFarmingDetailsController = async (req, res) => {
     try {
-        // Assumes authenticateToken sets req.user.id
         const userId = req.user?.userId;
 
         if (!userId) {

@@ -613,12 +613,10 @@ export const verifyLoginOTP = async ({ mobile, otp }) => {
     }
 };
 
-
-
-
 export const getUserProfile = async (userId) => {
     const query = `
         SELECT
+            -- Primary user details
             u.id AS user_id,
             u.full_name,
             u.photo_url,
@@ -646,10 +644,21 @@ export const getUserProfile = async (userId) => {
             u.imd_district_id,
             u.city_forecast_station_code,
 
-            -- Farming details
+            -- Crop-wise farming details
             ufd.id AS farming_details_id,
             ufd.crop_id AS farming_crop_id,
             fc.name AS farming_crop,
+
+            ufd.state_id AS farming_state_id,
+            fs.name AS farming_state,
+
+            ufd.district_id AS farming_district_id,
+            fd.name AS farming_district,
+
+            ufd.village_id AS farming_village_id,
+            fv.name AS farming_village,
+
+            ufd.pincode AS farming_pincode,
 
             ufd.farm_holding,
             ufd.crop_variety,
@@ -684,6 +693,15 @@ export const getUserProfile = async (userId) => {
         LEFT JOIN crop fc
             ON fc.id = ufd.crop_id
 
+        LEFT JOIN state fs
+            ON fs.id = ufd.state_id
+
+        LEFT JOIN districts fd
+            ON fd.id = ufd.district_id
+
+        LEFT JOIN village fv
+            ON fv.id = ufd.village_id
+
         WHERE u.id = $1
 
         ORDER BY ufd.id ASC
@@ -697,25 +715,71 @@ export const getUserProfile = async (userId) => {
         throw error;
     }
 
-    return {
-        ...result.rows[0],
+    const firstRow = result.rows[0];
 
-        farming_details: result.rows
-            .map(row => ({
-                id: row.farming_details_id,
-                crop_id: row.farming_crop_id,
-                crop_name: row.farming_crop,
-                farm_holding: row.farm_holding,
-                crop_variety: row.crop_variety,
-                cultivation_start_date: row.cultivation_start_date,
-                expected_harvest_date: row.expected_harvest_date,
-                farming_type: row.farming_type,
-                irrigation_method: row.irrigation_method,
-                soil_type: row.soil_type,
-                sowing_method: row.sowing_method,
-                water_source: row.water_source
-            }))
-            .filter(item => item.id !== null)
+    const farmingDetails = result.rows
+        .filter(row => row.farming_details_id !== null)
+        .map(row => ({
+            id: row.farming_details_id,
+
+            crop_id: row.farming_crop_id,
+            crop_name: row.farming_crop,
+
+            // Crop-wise location
+            state_id: row.farming_state_id,
+            state: row.farming_state,
+
+            district_id: row.farming_district_id,
+            district: row.farming_district,
+
+            village_id: row.farming_village_id,
+            village: row.farming_village,
+
+            pincode: row.farming_pincode,
+
+            // Crop-wise farming information
+            farm_holding: row.farm_holding,
+            crop_variety: row.crop_variety,
+            cultivation_start_date: row.cultivation_start_date,
+            expected_harvest_date: row.expected_harvest_date,
+            farming_type: row.farming_type,
+            irrigation_method: row.irrigation_method,
+            soil_type: row.soil_type,
+            sowing_method: row.sowing_method,
+            water_source: row.water_source
+        }));
+
+    return {
+        // Primary user details
+        user_id: firstRow.user_id,
+        full_name: firstRow.full_name,
+        photo_url: firstRow.photo_url,
+        email: firstRow.email,
+        phone: firstRow.phone,
+
+        crop_id: firstRow.crop_id,
+        primary_crop: firstRow.primary_crop,
+
+        country_id: firstRow.country_id,
+        country: firstRow.country,
+
+        state_id: firstRow.state_id,
+        state: firstRow.state,
+
+        district_id: firstRow.district_id,
+        district: firstRow.district,
+
+        village_id: firstRow.village_id,
+        village: firstRow.village,
+
+        pincode: firstRow.pincode,
+        longitude: firstRow.longitude,
+        latitude: firstRow.latitude,
+        imd_district_id: firstRow.imd_district_id,
+        city_forecast_station_code: firstRow.city_forecast_station_code,
+
+        // Multiple crop-wise records
+        farming_details: farmingDetails
     };
 };
 
@@ -1028,8 +1092,13 @@ export const updateUserProfile = async (userId, profileData) => {
 };
 
 
+
 export const saveUserFarmingDetails = async (userId, input = {}) => {
     const allowedFields = [
+        "state_id",
+        "district_id",
+        "village_id",
+        "pincode",
         "crop_variety",
         "cultivation_start_date",
         "expected_harvest_date",
@@ -1049,9 +1118,16 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         throw error;
     }
 
+    if (!userId || !Number.isInteger(Number(userId))) {
+        const error = new Error("Unauthorized user.");
+        error.statusCode = 401;
+        throw error;
+    }
+
+    // Check whether user exists
     const userResult = await pool.query(
         `SELECT id FROM users WHERE id = $1 LIMIT 1`,
-        [userId]
+        [Number(userId)]
     );
 
     if (userResult.rows.length === 0) {
@@ -1060,17 +1136,108 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         throw error;
     }
 
+    // Validate location IDs when supplied
+    const stateId = input.state_id;
+    const districtId = input.district_id;
+    const villageId = input.village_id;
+
+    const validateId = (value, field) => {
+        if (
+            value !== undefined &&
+            value !== null &&
+            (!Number.isInteger(Number(value)) || Number(value) <= 0)
+        ) {
+            const error = new Error(`Valid ${field} is required.`);
+            error.statusCode = 400;
+            throw error;
+        }
+    };
+
+    validateId(stateId, "state_id");
+    validateId(districtId, "district_id");
+    validateId(villageId, "village_id");
+
+    if (districtId !== undefined && districtId !== null) {
+        const districtResult = await pool.query(
+            `SELECT id, state_id FROM districts WHERE id = $1 AND districts_status = 1`,
+            [Number(districtId)]
+        );
+
+        if (districtResult.rows.length === 0) {
+            const error = new Error("Invalid district_id.");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        if (
+            stateId !== undefined &&
+            stateId !== null &&
+            Number(districtResult.rows[0].state_id) !== Number(stateId)
+        ) {
+            const error = new Error(
+                "The selected district does not belong to the selected state."
+            );
+            error.statusCode = 400;
+            throw error;
+        }
+    }
+
+    if (villageId !== undefined && villageId !== null) {
+        const villageResult = await pool.query(
+            `SELECT id, district_id FROM village WHERE id = $1 AND village_status = 1`,
+            [Number(villageId)]
+        );
+
+        if (villageResult.rows.length === 0) {
+            const error = new Error("Invalid village_id.");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        if (
+            districtId !== undefined &&
+            districtId !== null &&
+            Number(villageResult.rows[0].district_id) !== Number(districtId)
+        ) {
+            const error = new Error(
+                "The selected village does not belong to the selected district."
+            );
+            error.statusCode = 400;
+            throw error;
+        }
+    }
+
+    if (input.pincode !== undefined && input.pincode !== null) {
+        if (!/^[1-9][0-9]{5}$/.test(String(input.pincode).trim())) {
+            const error = new Error("Valid 6-digit pincode is required.");
+            error.statusCode = 400;
+            throw error;
+        }
+    }
+
+    // Identify fields supplied by the request
     const suppliedFields = allowedFields.filter(
-        field => Object.prototype.hasOwnProperty.call(input, field)
-            && input[field] !== undefined
+        field =>
+            Object.prototype.hasOwnProperty.call(input, field) &&
+            input[field] !== undefined
     );
 
     const columns = ["user_id", "crop_id", ...suppliedFields];
 
     const values = [
-        userId,
+        Number(userId),
         cropId,
-        ...suppliedFields.map(field => input[field])
+        ...suppliedFields.map(field => {
+            if (["state_id", "district_id", "village_id"].includes(field)) {
+                return input[field] === null ? null : Number(input[field]);
+            }
+
+            if (field === "pincode" && input[field] !== null) {
+                return String(input[field]).trim();
+            }
+
+            return input[field];
+        })
     ];
 
     const placeholders = values.map(
