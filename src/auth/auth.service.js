@@ -613,6 +613,7 @@ export const verifyLoginOTP = async ({ mobile, otp }) => {
     }
 };
 
+
 export const getUserProfile = async (userId) => {
     const query = `
         SELECT
@@ -641,34 +642,14 @@ export const getUserProfile = async (userId) => {
             u.pincode,
             u.longitude,
             u.latitude,
+
+            -- Total farm holding
+            u.farm_holding,
+            u.farm_holding_unit,
+
+            -- Weather mapping
             u.imd_district_id,
-            u.city_forecast_station_code,
-
-            -- Crop-wise farming details
-            ufd.id AS farming_details_id,
-            ufd.crop_id AS farming_crop_id,
-            fc.name AS farming_crop,
-
-            ufd.state_id AS farming_state_id,
-            fs.name AS farming_state,
-
-            ufd.district_id AS farming_district_id,
-            fd.name AS farming_district,
-
-            ufd.village_id AS farming_village_id,
-            fv.name AS farming_village,
-
-            ufd.pincode AS farming_pincode,
-
-            ufd.farm_holding,
-            ufd.crop_variety,
-            ufd.cultivation_start_date,
-            ufd.expected_harvest_date,
-            ufd.farming_type,
-            ufd.irrigation_method,
-            ufd.soil_type,
-            ufd.sowing_method,
-            ufd.water_source
+            u.city_forecast_station_code
 
         FROM users u
 
@@ -687,24 +668,7 @@ export const getUserProfile = async (userId) => {
         LEFT JOIN village v
             ON v.id = u.village_id
 
-        LEFT JOIN user_farming_details ufd
-            ON ufd.user_id = u.id
-
-        LEFT JOIN crop fc
-            ON fc.id = ufd.crop_id
-
-        LEFT JOIN state fs
-            ON fs.id = ufd.state_id
-
-        LEFT JOIN districts fd
-            ON fd.id = ufd.district_id
-
-        LEFT JOIN village fv
-            ON fv.id = ufd.village_id
-
         WHERE u.id = $1
-
-        ORDER BY ufd.id ASC
     `;
 
     const result = await pool.query(query, [userId]);
@@ -715,75 +679,41 @@ export const getUserProfile = async (userId) => {
         throw error;
     }
 
-    const firstRow = result.rows[0];
-
-    const farmingDetails = result.rows
-        .filter(row => row.farming_details_id !== null)
-        .map(row => ({
-            id: row.farming_details_id,
-
-            crop_id: row.farming_crop_id,
-            crop_name: row.farming_crop,
-
-            // Crop-wise location
-            state_id: row.farming_state_id,
-            state: row.farming_state,
-
-            district_id: row.farming_district_id,
-            district: row.farming_district,
-
-            village_id: row.farming_village_id,
-            village: row.farming_village,
-
-            pincode: row.farming_pincode,
-
-            // Crop-wise farming information
-            farm_holding: row.farm_holding,
-            crop_variety: row.crop_variety,
-            cultivation_start_date: row.cultivation_start_date,
-            expected_harvest_date: row.expected_harvest_date,
-            farming_type: row.farming_type,
-            irrigation_method: row.irrigation_method,
-            soil_type: row.soil_type,
-            sowing_method: row.sowing_method,
-            water_source: row.water_source
-        }));
+    const row = result.rows[0];
 
     return {
-        // Primary user details
-        user_id: firstRow.user_id,
-        full_name: firstRow.full_name,
-        photo_url: firstRow.photo_url,
-        email: firstRow.email,
-        phone: firstRow.phone,
+        user_id: row.user_id,
+        full_name: row.full_name,
+        photo_url: row.photo_url,
+        email: row.email,
+        phone: row.phone,
 
-        crop_id: firstRow.crop_id,
-        primary_crop: firstRow.primary_crop,
+        crop_id: row.crop_id,
+        primary_crop: row.primary_crop,
 
-        country_id: firstRow.country_id,
-        country: firstRow.country,
+        country_id: row.country_id,
+        country: row.country,
 
-        state_id: firstRow.state_id,
-        state: firstRow.state,
+        state_id: row.state_id,
+        state: row.state,
 
-        district_id: firstRow.district_id,
-        district: firstRow.district,
+        district_id: row.district_id,
+        district: row.district,
 
-        village_id: firstRow.village_id,
-        village: firstRow.village,
+        village_id: row.village_id,
+        village: row.village,
 
-        pincode: firstRow.pincode,
-        longitude: firstRow.longitude,
-        latitude: firstRow.latitude,
-        imd_district_id: firstRow.imd_district_id,
-        city_forecast_station_code: firstRow.city_forecast_station_code,
+        pincode: row.pincode,
+        longitude: row.longitude,
+        latitude: row.latitude,
 
-        // Multiple crop-wise records
-        farming_details: farmingDetails
+        farm_holding: row.farm_holding,
+        farm_holding_unit: row.farm_holding_unit,
+
+        imd_district_id: row.imd_district_id,
+        city_forecast_station_code: row.city_forecast_station_code
     };
 };
-
-
 
 export const updateUserProfile = async (userId, profileData) => {
     const client = await pool.connect();
@@ -941,7 +871,8 @@ export const updateUserProfile = async (userId, profileData) => {
             pincode: "pincode",
             latitude: "latitude",
             longitude: "longitude",
-            farm_holding:"farm_holding"
+            farm_holding:"farm_holding",
+            farm_holding_unit: "farm_holding_unit"
         };
 
         const userUpdates = [];
@@ -986,7 +917,9 @@ export const updateUserProfile = async (userId, profileData) => {
                 v.name AS village,
                 u.pincode,
                 u.latitude,
-                u.longitude
+                u.longitude,
+                u.farm_holding,
+                u.farm_holding_unit
              FROM users u
              LEFT JOIN country co ON co.id = u.country_id
              LEFT JOIN state s ON s.id = u.state_id

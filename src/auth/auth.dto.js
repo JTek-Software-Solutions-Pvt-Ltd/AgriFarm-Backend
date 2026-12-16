@@ -148,8 +148,6 @@ export const UserProfileResponse = {
     }
 };
 
-
-
 export const UpdateProfileDTO = {
     type: "object",
     properties: {
@@ -223,13 +221,18 @@ export const UpdateProfileDTO = {
             type: "integer",
             example: 75,
             description: "District LGD code. Resolved to internal district_id."
-        }
+        },
+        farm_holding_unit: {
+            type: "string",
+            nullable: true,
+            maxLength: 100,
+            example: "acre",
+            description: "Type of land"
+        },
 
     },
     minProperties: 1
 };
-
-
 
 export const SendOTPDTO = {
     type: "object",
@@ -271,10 +274,6 @@ export const AuthResponseDTO = {
         token: { type: "string", example: "JWT_TOKEN" }
     }
 };
-
-
-
-
 
 export const authSchemas = {
     RegisterDTO,
