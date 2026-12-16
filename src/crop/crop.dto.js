@@ -322,6 +322,142 @@ export const cropPaths = {
                 }
             }
         }
+    },
+    "/api/crop/farmingDetails": {
+        get: {
+            tags: ["Crop"],
+            summary: "Get User Farming Details",
+            description: "Fetch all crop-wise farming details of the authenticated user. User ID is extracted from the JWT token.",
+            security: [
+                {
+                    bearerAuth: []
+                }
+            ],
+            responses: {
+                200: {
+                    description: "Farming details fetched successfully.",
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                properties: {
+                                    success: {
+                                        type: "boolean",
+                                        example: true
+                                    },
+                                    message: {
+                                        type: "string",
+                                        example: "Farming details fetched successfully."
+                                    },
+                                    data: {
+                                        type: "object",
+                                        properties: {
+                                            farm_holding_unit: {
+                                                type: "string",
+                                                enum: ["Acre", "Guntha"],
+                                                example: "Acre"
+                                            },
+                                            farming_details: {
+                                                type: "array",
+                                                items: {
+                                                    type: "object",
+                                                    properties: {
+                                                        farming_details_id: {
+                                                            type: "integer",
+                                                            example: 1
+                                                        },
+                                                        crop_id: {
+                                                            type: "integer",
+                                                            example: 1
+                                                        },
+                                                        crop_name: {
+                                                            type: "string",
+                                                            example: "Paddy"
+                                                        },
+                                                        state_id: {
+                                                            type: "integer",
+                                                            example: 56
+                                                        },
+                                                        state: {
+                                                            type: "string",
+                                                            example: "Andhra Pradesh"
+                                                        },
+                                                        district_id: {
+                                                            type: "integer",
+                                                            example: 86
+                                                        },
+                                                        district: {
+                                                            type: "string",
+                                                            example: "YSR Kadapa"
+                                                        },
+                                                        village_id: {
+                                                            type: "integer",
+                                                            example: 10
+                                                        },
+                                                        village: {
+                                                            type: "string",
+                                                            example: "Village Name"
+                                                        },
+                                                        pincode: {
+                                                            type: "string",
+                                                            example: "516001"
+                                                        },
+                                                        farm_holding: {
+                                                            type: "number",
+                                                            example: 4
+                                                        },
+                                                        crop_variety: {
+                                                            type: "string",
+                                                            example: "BPT 5204"
+                                                        },
+                                                        cultivation_start_date: {
+                                                            type: "string",
+                                                            format: "date",
+                                                            example: "2026-06-01"
+                                                        },
+                                                        expected_harvest_date: {
+                                                            type: "string",
+                                                            format: "date",
+                                                            example: "2026-11-15"
+                                                        },
+                                                        farming_type: {
+                                                            type: "string",
+                                                            example: "Irrigated"
+                                                        },
+                                                        irrigation_method: {
+                                                            type: "string",
+                                                            example: "Canal"
+                                                        },
+                                                        soil_type: {
+                                                            type: "string",
+                                                            example: "Black Soil"
+                                                        },
+                                                        sowing_method: {
+                                                            type: "string",
+                                                            example: "Transplanting"
+                                                        },
+                                                        water_source: {
+                                                            type: "string",
+                                                            example: "Canal"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                401: {
+                    description: "Unauthorized user."
+                },
+                500: {
+                    description: "Internal server error."
+                }
+            }
+        }
     }
 
 };

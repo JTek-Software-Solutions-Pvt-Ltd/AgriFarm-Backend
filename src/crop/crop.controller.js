@@ -2,7 +2,7 @@
 import {
     getAllCrops,
     updateCrop,
-    saveUserFarmingDetails,addFarm
+    saveUserFarmingDetails,addFarm, getUserFarmingDetails
 } from "./crop.service.js";
 
 import {
@@ -179,5 +179,29 @@ export const addFarmController = async (req, res) => {
             success: false,
             message: error.message || "Unable to add farm."
         });
+    }
+};
+
+export const getUserFarmingDetailsController = async (req, res, next) => {
+    try {
+        const userId = req.user?.userId;
+
+        if (!userId) {
+            return res.status(401).json({
+                success: false,
+                message: "Unauthorized user."
+            });
+        }
+
+        const data = await getUserFarmingDetails(userId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Farming details fetched successfully.",
+            data
+        });
+
+    } catch (error) {
+        next(error);
     }
 };

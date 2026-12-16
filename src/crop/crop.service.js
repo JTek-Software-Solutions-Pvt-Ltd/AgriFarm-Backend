@@ -301,3 +301,93 @@ export const addFarm = async (userId, farmData) => {
 
     return result.rows[0];
 };
+
+export const getUserFarmingDetails = async (userId) => {
+    const query = `
+        SELECT
+            ufd.id AS farming_details_id,
+            ufd.user_id,
+
+            ufd.crop_id,
+            c.name AS crop_name,
+
+            ufd.state_id,
+            s.name AS state,
+
+            ufd.district_id,
+            d.name AS district,
+
+            ufd.village_id,
+            v.name AS village,
+
+            ufd.pincode,
+
+            ufd.farm_holding,
+            u.farm_holding_unit,
+
+            ufd.crop_variety,
+            ufd.cultivation_start_date,
+            ufd.expected_harvest_date,
+            ufd.farming_type,
+            ufd.irrigation_method,
+            ufd.soil_type,
+            ufd.sowing_method,
+            ufd.water_source
+
+        FROM user_farming_details ufd
+
+        INNER JOIN users u
+            ON u.id = ufd.user_id
+
+        LEFT JOIN crop c
+            ON c.id = ufd.crop_id
+
+        LEFT JOIN state s
+            ON s.id = ufd.state_id
+
+        LEFT JOIN districts d
+            ON d.id = ufd.district_id
+
+        LEFT JOIN village v
+            ON v.id = ufd.village_id
+
+        WHERE ufd.user_id = $1
+
+        ORDER BY ufd.id ASC
+    `;
+
+    const result = await pool.query(query, [userId]);
+
+    return {
+        farm_holding_unit: result.rows[0]?.farm_holding_unit || "Acre",
+
+        farming_details: result.rows.map(row => ({
+            farming_details_id: row.farming_details_id,
+
+            crop_id: row.crop_id,
+            crop_name: row.crop_name,
+
+            state_id: row.state_id,
+            state: row.state,
+
+            district_id: row.district_id,
+            district: row.district,
+
+            village_id: row.village_id,
+            village: row.village,
+
+            pincode: row.pincode,
+
+            farm_holding: row.farm_holding,
+
+            crop_variety: row.crop_variety,
+            cultivation_start_date: row.cultivation_start_date,
+            expected_harvest_date: row.expected_harvest_date,
+            farming_type: row.farming_type,
+            irrigation_method: row.irrigation_method,
+            soil_type: row.soil_type,
+            sowing_method: row.sowing_method,
+            water_source: row.water_source
+        }))
+    };
+};
