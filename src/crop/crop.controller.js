@@ -2,7 +2,7 @@
 import {
     getAllCrops,
     updateCrop,
-    saveUserFarmingDetails,addFarm, getUserFarmingDetails
+    saveUserFarmingDetails,addFarm, getUserFarmingDetails,addCalendarTask
 } from "./crop.service.js";
 
 import {
@@ -199,6 +199,30 @@ export const getUserFarmingDetailsController = async (req, res, next) => {
             success: true,
             message: "Farming details fetched successfully.",
             data
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const addCalendarTaskController = async (req, res, next) => {
+    try {
+        const userId = req.user?.userId;
+
+        if (!userId) {
+            return res.status(401).json({
+                success: false,
+                message: "Unauthorized user."
+            });
+        }
+
+        const result = await addCalendarTask(userId, req.body);
+
+        return res.status(201).json({
+            success: true,
+            message: "Calendar task added successfully.",
+            data: result
         });
 
     } catch (error) {

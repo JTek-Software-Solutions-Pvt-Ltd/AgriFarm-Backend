@@ -391,3 +391,122 @@ export const getUserFarmingDetails = async (userId) => {
         }))
     };
 };
+
+export const addCalendarTask = async (userId, taskData = {}) => {
+    const {
+        farmId,
+        cropId,
+        title,
+        category,
+        priority = "normal",
+        due_date,
+        due_time = null,
+        reminder_date = null
+    } = taskData;
+
+    // Validate required fields
+    if (!farmId || !Number.isInteger(Number(farmId)) || Number(farmId) <= 0) {
+        const error = new Error("Valid farmId is required.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    if (!cropId || !Number.isInteger(Number(cropId)) || Number(cropId) <= 0) {
+        const error = new Error("Valid cropId is required.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    if (!title || !title.trim()) {
+        const error = new Error("Task title is required.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    if (!category || !category.trim()) {
+        const error = new Error("Task category is required.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    if (!due_date || !/^\d{4}-\d{2}-\d{2}$/.test(due_date)) {
+        const error = new Error("Valid due_date is required in YYYY-MM-DD format.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    if (due_time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(due_time)) {
+        const error = new Error("Invalid due_time. Use HH:mm format.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    if (reminder_date && !/^\d{4}-\d{2}-\d{2}$/.test(reminder_date)) {
+        const error = new Error("Invalid reminder_date. Use YYYY-MM-DD format.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const allowedPriorities = ["low", "normal", "high"];
+
+    if (!allowedPriorities.includes(priority)) {
+        const error = new Error("Priority must be low, normal, or high.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    // Verify that the farm belongs to this user
+    const farmResult = await pool.query(
+        `SELECT id
+         FROM public.farm
+         WHERE id = $1
+           AND user_id = $2
+           AND farm_status = 1`,
+        [Number(farmId), userId]
+    );
+
+    if (farmResult.rows.length === 0) {
+        const error = new Error("Farm not found or does not belong to this user.");
+        error.statusCode = 404;
+        throw error;
+    }
+
+    // Insert calendar task
+    const query = `
+        INSERT INTO public.calendar_task (
+            user_id,
+            farm_id,
+            crop_id,
+            title,
+            category,
+            priority,
+            due_date,
+            due_time,
+            reminder_date,
+            created_at,
+            updated_at
+        )
+        VALUES (
+            $1, $2, $3, $4, $5, $6, $7, $8, $9,
+            CURRENT_TIMESTAMP,
+            CURRENT_TIMESTAMP
+        )
+        RETURNING *
+    `;
+
+    const values = [
+        userId,
+        Number(farmId),
+        Number(cropId),
+        title.trim(),
+        category.trim(),
+        priority,
+        due_date,
+        due_time,
+        reminder_date
+    ];
+
+    const result = await pool.query(query, values);
+
+    return result.rows[0];
+};
