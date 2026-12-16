@@ -940,7 +940,8 @@ export const updateUserProfile = async (userId, profileData) => {
             village_id: "village_id",
             pincode: "pincode",
             latitude: "latitude",
-            longitude: "longitude"
+            longitude: "longitude",
+            farm_holding:"farm_holding"
         };
 
         const userUpdates = [];
