@@ -542,6 +542,83 @@ export const cropPaths = {
                 }
             }
         }
+    },
+
+    "/api/crop/listCalendarTask": {
+        get: {
+            tags: ["Crop"],
+            summary: "List Calendar Tasks",
+            description: "Fetch calendar tasks belonging to the authenticated user. Supports optional filters.",
+            security: [
+                {
+                    bearerAuth: []
+                }
+            ],
+            parameters: [
+                {
+                    name: "farmId",
+                    in: "query",
+                    required: false,
+                    schema: {
+                        type: "integer",
+                        example: 12
+                    }
+                },
+                {
+                    name: "cropId",
+                    in: "query",
+                    required: false,
+                    schema: {
+                        type: "integer",
+                        example: 21
+                    }
+                },
+                {
+                    name: "priority",
+                    in: "query",
+                    required: false,
+                    schema: {
+                        type: "string",
+                        enum: ["low", "normal", "high"]
+                    }
+                },
+                {
+                    name: "fromDate",
+                    in: "query",
+                    required: false,
+                    schema: {
+                        type: "string",
+                        format: "date",
+                        example: "2026-12-01"
+                    }
+                },
+                {
+                    name: "toDate",
+                    in: "query",
+                    required: false,
+                    schema: {
+                        type: "string",
+                        format: "date",
+                        example: "2026-12-31"
+                    }
+                }
+            ],
+            responses: {
+                200: {
+                    description: "Calendar tasks fetched successfully."
+                },
+                400: {
+                    description: "Invalid filter parameters."
+                },
+                401: {
+                    description: "Unauthorized user."
+                },
+                500: {
+                    description: "Internal server error."
+                }
+            }
+        }
     }
+
 
 };

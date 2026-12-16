@@ -510,3 +510,67 @@ export const addCalendarTask = async (userId, taskData = {}) => {
 
     return result.rows[0];
 };
+
+
+export const listCalendarTasks = async (userId, filters = {}) => {
+    const {
+        farmId = null,
+        cropId = null,
+        priority = null,
+        fromDate = null,
+        toDate = null
+    } = filters;
+
+    const query = `
+        SELECT
+            ct.id AS task_id,
+            ct.user_id,
+
+            ct.farm_id,
+            f.farm_name,
+
+            ct.crop_id,
+            c.name AS crop_name,
+
+            ct.title,
+            ct.category,
+            ct.priority,
+
+            ct.due_date,
+            ct.due_time,
+            ct.reminder_date,
+
+            ct.created_at,
+            ct.updated_at
+
+        FROM public.calendar_task ct
+
+        LEFT JOIN public.farm f
+            ON f.id = ct.farm_id
+
+        LEFT JOIN public.crop c
+            ON c.id = ct.crop_id
+
+        WHERE ct.user_id = $1
+          AND ($2::INTEGER IS NULL OR ct.farm_id = $2)
+          AND ($3::INTEGER IS NULL OR ct.crop_id = $3)
+          AND ($4::VARCHAR IS NULL OR ct.priority = $4)
+          AND ($5::DATE IS NULL OR ct.due_date >= $5)
+          AND ($6::DATE IS NULL OR ct.due_date <= $6)
+
+        ORDER BY ct.due_date ASC, ct.due_time ASC NULLS LAST, ct.id DESC
+    `;
+
+    const values = [
+        userId,
+        farmId ? Number(farmId) : null,
+        cropId ? Number(cropId) : null,
+        priority || null,
+        fromDate || null,
+        toDate || null
+    ];
+
+    const result = await pool.query(query, values);
+
+    return result.rows;
+};
