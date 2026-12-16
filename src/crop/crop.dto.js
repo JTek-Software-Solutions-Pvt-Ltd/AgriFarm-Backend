@@ -263,7 +263,7 @@ export const cropPaths = {
         }
     },
 
-    "/api/crop/addFarmingDetails": {
+    "/api/crop/addFarmingCropDetails": {
         post: {
             tags: ["Crop"],
             summary: "Save User Farming Details",

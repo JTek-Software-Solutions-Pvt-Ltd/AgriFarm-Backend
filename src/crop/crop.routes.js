@@ -43,7 +43,7 @@ router.put(
     cropUpdate
 );
 router.post(
-    "/addFarmingDetails",
+    "/addFarmingCropDetails",
     authenticateToken,
     saveUserFarmingDetailsController
 );
