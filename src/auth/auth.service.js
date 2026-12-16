@@ -641,11 +641,7 @@ export const getUserProfile = async (userId) => {
 
             u.pincode,
             u.longitude,
-            u.latitude,
-
-            -- Total farm holding
-            u.farm_holding,
-            u.farm_holding_unit,
+            u.latitude,         
 
             -- Weather mapping
             u.imd_district_id,
@@ -706,9 +702,6 @@ export const getUserProfile = async (userId) => {
         pincode: row.pincode,
         longitude: row.longitude,
         latitude: row.latitude,
-
-        farm_holding: row.farm_holding,
-        farm_holding_unit: row.farm_holding_unit,
 
         imd_district_id: row.imd_district_id,
         city_forecast_station_code: row.city_forecast_station_code
@@ -870,9 +863,7 @@ export const updateUserProfile = async (userId, profileData) => {
             village_id: "village_id",
             pincode: "pincode",
             latitude: "latitude",
-            longitude: "longitude",
-            farm_holding:"farm_holding",
-            farm_holding_unit: "farm_holding_unit"
+            longitude: "longitude"
         };
 
         const userUpdates = [];
@@ -917,9 +908,7 @@ export const updateUserProfile = async (userId, profileData) => {
                 v.name AS village,
                 u.pincode,
                 u.latitude,
-                u.longitude,
-                u.farm_holding,
-                u.farm_holding_unit
+                u.longitude
              FROM users u
              LEFT JOIN country co ON co.id = u.country_id
              LEFT JOIN state s ON s.id = u.state_id

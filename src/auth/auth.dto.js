@@ -207,11 +207,7 @@ export const UpdateProfileDTO = {
             maximum: 180,
             example: 78.4867
         },
-        farm_holding: {
-            type: "number",
-            nullable: true,
-            example: 6.5
-        },
+       
         state_code: {
             type: "integer",
             example: 36,
@@ -221,14 +217,7 @@ export const UpdateProfileDTO = {
             type: "integer",
             example: 75,
             description: "District LGD code. Resolved to internal district_id."
-        },
-        farm_holding_unit: {
-            type: "string",
-            nullable: true,
-            maxLength: 100,
-            example: "acre",
-            description: "Type of land"
-        },
+        }
 
     },
     minProperties: 1

@@ -5,7 +5,7 @@ import multer from "multer";
 import {
     cropList,
     cropUpdate,saveUserFarmingDetailsController,addFarmController,getUserFarmingDetailsController,
-    addCalendarTaskController, listCalendarTasksController
+    addCalendarTaskController, listCalendarTasksController,getFarmListController
 } from "./crop.controller.js";
 import { authenticateToken } from "../middleware/auth.middleware.js";
 const router = express.Router();
@@ -68,5 +68,10 @@ router.get(
     "/listCalendarTask",
     authenticateToken,
     listCalendarTasksController
+);
+router.get(
+    "/farmList",
+    authenticateToken,
+    getFarmListController
 );
 export default router;

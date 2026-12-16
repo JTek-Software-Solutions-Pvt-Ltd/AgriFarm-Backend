@@ -2,6 +2,11 @@ export const UserFarmingDetailsDTO = {
     type: "object",
     required: ["crop_id"],
     properties: {
+         farm_id: {
+            type: "integer",
+            example: 12,
+            description: "Farm ID belonging to the authenticated user"
+        },
         crop_id: {
             type: "integer",
             example: 1,
@@ -94,6 +99,19 @@ export const AddFarmDTO = {
             maxLength: 150,
             example: "My Paddy Farm",
             description: "Name of the farm"
+        },
+        farm_holding: {
+            type: "number",
+            nullable: true,
+            example: 5,
+            description: "Total land holding of this farm."
+        },
+        farm_holding_unit: {
+            type: "string",
+            enum: ["Acre", "Guntha"],
+            default: "Acre",
+            example: "Acre",
+            description: "Measurement unit for farm holding."
         }
     }
 };
@@ -618,7 +636,87 @@ export const cropPaths = {
                 }
             }
         }
+    },
+
+    "/api/crop/farmList": {
+        get: {
+            tags: ["Crop"],
+            summary: "Get Farm List",
+            description: "Fetch all active farms belonging to the authenticated user.",
+            security: [
+                {
+                    bearerAuth: []
+                }
+            ],
+            responses: {
+                200: {
+                    description: "Farm list fetched successfully.",
+                    content: {
+                        "application/json": {
+                            schema: {
+                                type: "object",
+                                properties: {
+                                    success: {
+                                        type: "boolean",
+                                        example: true
+                                    },
+                                    message: {
+                                        type: "string",
+                                        example: "Farm list fetched successfully."
+                                    },
+                                    total_records: {
+                                        type: "integer",
+                                        example: 2
+                                    },
+                                    data: {
+                                        type: "array",
+                                        items: {
+                                            type: "object",
+                                            properties: {
+                                                farm_id: {
+                                                    type: "integer",
+                                                    example: 12
+                                                },
+                                                user_id: {
+                                                    type: "integer",
+                                                    example: 3
+                                                },
+                                                farm_name: {
+                                                    type: "string",
+                                                    example: "My Paddy Farm"
+                                                },
+                                                farm_holding: {
+                                                    type: "number",
+                                                    nullable: true,
+                                                    example: 5
+                                                },
+                                                farm_holding_unit: {
+                                                    type: "string",
+                                                    enum: ["Acre", "Guntha"],
+                                                    example: "Acre"
+                                                },
+                                                farm_status: {
+                                                    type: "integer",
+                                                    example: 1
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                401: {
+                    description: "Unauthorized user."
+                },
+                500: {
+                    description: "Internal server error."
+                }
+            }
+        }
     }
+
 
 
 };
