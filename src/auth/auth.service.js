@@ -784,6 +784,7 @@ export const getUserProfile = async (userId) => {
 };
 
 
+
 export const updateUserProfile = async (userId, profileData) => {
     const client = await pool.connect();
 
@@ -792,9 +793,9 @@ export const updateUserProfile = async (userId, profileData) => {
 
         const resolvedData = { ...profileData };
 
-        // 1. Check user and get existing crop_id and country_id
+        // 1. Check user and get existing country_id
         const userResult = await client.query(
-            `SELECT id, crop_id, country_id
+            `SELECT id, country_id
              FROM users
              WHERE id = $1`,
             [userId]
@@ -926,8 +927,7 @@ export const updateUserProfile = async (userId, profileData) => {
             }
         }
 
-        // 5. Update users table
-        // farm_holding is removed from users
+        // 5. Update users table only
         const allowedUserFields = {
             full_name: "full_name",
             photo_url: "photo_url",
@@ -966,88 +966,7 @@ export const updateUserProfile = async (userId, profileData) => {
             await client.query(userUpdateQuery, userValues);
         }
 
-        // 6. Farming details fields
-        // farm_holding is now stored here
-        const farmingFields = {
-            crop_variety: "crop_variety",
-            cultivation_start_date: "cultivation_start_date",
-            expected_harvest_date: "expected_harvest_date",
-            farming_type: "farming_type",
-            irrigation_method: "irrigation_method",
-            soil_type: "soil_type",
-            sowing_method: "sowing_method",
-            water_source: "water_source",
-            farm_holding: "farm_holding"
-        };
-
-        const farmingUpdates = [];
-
-        for (const field of Object.keys(farmingFields)) {
-            if (profileData[field] !== undefined) {
-                farmingUpdates.push(field);
-            }
-        }
-
-        let farmingDetails = null;
-
-        // 7. Insert or update farming details only when supplied
-        if (farmingUpdates.length > 0) {
-            const cropId =
-                resolvedData.crop_id !== undefined
-                    ? resolvedData.crop_id
-                    : existingUser.crop_id;
-
-            if (
-                cropId === null ||
-                cropId === undefined ||
-                !Number.isInteger(Number(cropId)) ||
-                Number(cropId) <= 0
-            ) {
-                const error = new Error(
-                    "Valid crop_id is required to save farming details."
-                );
-                error.statusCode = 400;
-                throw error;
-            }
-
-            const columns = ["user_id", "crop_id", ...farmingUpdates];
-
-            const values = [
-                userId,
-                Number(cropId),
-                ...farmingUpdates.map(field => profileData[field])
-            ];
-
-            const placeholders = values.map(
-                (_, index) => `$${index + 1}`
-            );
-
-            const conflictUpdates = farmingUpdates.map(
-                field => `${field} = EXCLUDED.${field}`
-            );
-
-            conflictUpdates.push("updated_at = CURRENT_TIMESTAMP");
-
-            const farmingQuery = `
-                INSERT INTO user_farming_details (
-                    ${columns.join(", ")}
-                )
-                VALUES (${placeholders.join(", ")})
-                ON CONFLICT (user_id, crop_id)
-                DO UPDATE SET
-                    ${conflictUpdates.join(", ")}
-                RETURNING *
-            `;
-
-            const farmingResult = await client.query(
-                farmingQuery,
-                values
-            );
-
-            farmingDetails = farmingResult.rows[0];
-        }
-
-        // 8. Get updated user profile with country and location names
+        // 6. Get updated user profile with country and location names
         const updatedUserResult = await client.query(
             `SELECT
                 u.id AS user_id,
@@ -1078,10 +997,7 @@ export const updateUserProfile = async (userId, profileData) => {
 
         await client.query("COMMIT");
 
-        return {
-            ...updatedUserResult.rows[0],
-            farming_details: farmingDetails
-        };
+        return updatedUserResult.rows[0];
 
     } catch (error) {
         await client.query("ROLLBACK");
@@ -1090,6 +1006,3 @@ export const updateUserProfile = async (userId, profileData) => {
         client.release();
     }
 };
-
-
-
