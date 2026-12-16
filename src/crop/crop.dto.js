@@ -85,6 +85,18 @@ export const UserFarmingDetailsDTO = {
         }
     }
 };
+export const AddFarmDTO = {
+    type: "object",
+    required: ["farm_name"],
+    properties: {
+        farm_name: {
+            type: "string",
+            maxLength: 150,
+            example: "My Paddy Farm",
+            description: "Name of the farm"
+        }
+    }
+};
 export const cropSchemas = {
     Crop: {
         type: "object",
@@ -98,7 +110,9 @@ export const cropSchemas = {
                 example: "Rice"
             }
         }
-    }
+    },
+    UserFarmingDetailsDTO,
+    AddFarmDTO
 };
 
 export const cropPaths = {
@@ -257,6 +271,45 @@ export const cropPaths = {
                 },
                 400: {
                     description: "Invalid crop_id or request data."
+                },
+                401: {
+                    description: "Unauthorized user."
+                },
+                404: {
+                    description: "User not found."
+                },
+                500: {
+                    description: "Internal server error."
+                }
+            }
+        }
+    },
+    "/api/crop/addFarm": {
+        post: {
+            tags: ["Crop"],
+            summary: "Add Farm",
+            description: "Create a new farm for the authenticated user.",
+            security: [
+                {
+                    bearerAuth: []
+                }
+            ],
+            requestBody: {
+                required: true,
+                content: {
+                    "application/json": {
+                        schema: {
+                            $ref: "#/components/schemas/AddFarmDTO"
+                        }
+                    }
+                }
+            },
+            responses: {
+                201: {
+                    description: "Farm added successfully."
+                },
+                400: {
+                    description: "Invalid farm name."
                 },
                 401: {
                     description: "Unauthorized user."

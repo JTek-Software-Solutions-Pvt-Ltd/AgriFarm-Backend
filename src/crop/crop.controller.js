@@ -152,3 +152,32 @@ export const saveUserFarmingDetailsController = async (req, res) => {
         });
     }
 };
+
+export const addFarmController = async (req, res) => {
+    try {
+        const userId = req.user?.userId;
+
+        if (!userId) {
+            return res.status(401).json({
+                success: false,
+                message: "Unauthorized user."
+            });
+        }
+
+        const result = await addFarm(userId, req.body);
+
+        return res.status(201).json({
+            success: true,
+            message: "Farm added successfully.",
+            data: result
+        });
+
+    } catch (error) {
+        console.error("Add Farm Error:", error);
+
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Unable to add farm."
+        });
+    }
+};

@@ -4,7 +4,7 @@ import multer from "multer";
 
 import {
     cropList,
-    cropUpdate,saveUserFarmingDetailsController
+    cropUpdate,saveUserFarmingDetailsController,addFarmController
 } from "./crop.controller.js";
 import { authenticateToken } from "../middleware/auth.middleware.js";
 const router = express.Router();
@@ -45,5 +45,10 @@ router.post(
     "/addFarmingDetails",
     authenticateToken,
     saveUserFarmingDetailsController
+);
+router.post(
+    "/addFarm",
+    authenticateToken,
+    addFarmController
 );
 export default router;

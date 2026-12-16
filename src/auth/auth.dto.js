@@ -223,43 +223,8 @@ export const UpdateProfileDTO = {
             type: "integer",
             example: 75,
             description: "District LGD code. Resolved to internal district_id."
-        },
-
-        // Farming details (user_farming_details table)
-        crop_variety: {
-            type: "string",
-            example: "dfiiff"
-        },
-        cultivation_start_date: {
-            type: "string",
-            format: "date",
-            example: "2026-12-01"
-        },
-        expected_harvest_date: {
-            type: "string",
-            format: "date",
-            example: "2027-05-21"
-        },
-        farming_type: {
-            type: "string",
-            example: "Organic"
-        },
-        irrigation_method: {
-            type: "string",
-            example: "Canal"
-        },
-        soil_type: {
-            type: "string",
-            example: "Alluvial"
-        },
-        sowing_method: {
-            type: "string",
-            example: "Direct seeding"
-        },
-        water_source: {
-            type: "string",
-            example: "Borewell"
         }
+
     },
     minProperties: 1
 };
@@ -308,93 +273,7 @@ export const AuthResponseDTO = {
 };
 
 
-export const UserFarmingDetailsDTO = {
-    type: "object",
-    required: ["crop_id"],
-    properties: {
-        crop_id: {
-            type: "integer",
-            example: 1,
-            description: "Crop ID"
-        },
 
-        // Crop-wise location
-        state_id: {
-            type: "integer",
-            nullable: true,
-            example: 54,
-            description: "State ID where this crop is cultivated"
-        },
-        district_id: {
-            type: "integer",
-            nullable: true,
-            example: 133,
-            description: "District ID where this crop is cultivated"
-        },
-        village_id: {
-            type: "integer",
-            nullable: true,
-            example: 1001,
-            description: "Village ID where this crop is cultivated"
-        },
-        pincode: {
-            type: "string",
-            nullable: true,
-            example: "751001",
-            description: "Pincode of the crop cultivation location"
-        },
-
-        // Crop-wise farming information
-        crop_variety: {
-            type: "string",
-            nullable: true,
-            example: "Swarna"
-        },
-        cultivation_start_date: {
-            type: "string",
-            format: "date",
-            nullable: true,
-            example: "2026-12-01"
-        },
-        expected_harvest_date: {
-            type: "string",
-            format: "date",
-            nullable: true,
-            example: "2027-05-21"
-        },
-        farming_type: {
-            type: "string",
-            nullable: true,
-            example: "Organic"
-        },
-        irrigation_method: {
-            type: "string",
-            nullable: true,
-            example: "Canal"
-        },
-        soil_type: {
-            type: "string",
-            nullable: true,
-            example: "Alluvial"
-        },
-        sowing_method: {
-            type: "string",
-            nullable: true,
-            example: "Direct seeding"
-        },
-        water_source: {
-            type: "string",
-            nullable: true,
-            example: "Borewell"
-        },
-        farm_holding: {
-            type: "number",
-            format: "float",
-            nullable: true,
-            example: 6.5
-        }
-    }
-};
 
 
 export const authSchemas = {
@@ -403,8 +282,7 @@ export const authSchemas = {
     VerifyOTPDTO,
     AuthResponseDTO,
     UserProfileResponse,
-    UpdateProfileDTO,
-    UserFarmingDetailsDTO
+    UpdateProfileDTO
 };
 
 // API DOCUMENTATION

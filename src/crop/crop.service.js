@@ -241,3 +241,63 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
 
     return result.rows[0];
 };
+
+export const addFarm = async (userId, farmData) => {
+    const farmName = String(farmData.farm_name ?? "").trim();
+
+    // 1. Validate farm name
+    if (!farmName) {
+        const error = new Error("Farm name is required.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    if (farmName.length > 150) {
+        const error = new Error(
+            "Farm name cannot exceed 150 characters."
+        );
+        error.statusCode = 400;
+        throw error;
+    }
+
+    // 2. Validate user
+    const userResult = await pool.query(
+        `SELECT id
+         FROM users
+         WHERE id = $1
+         LIMIT 1`,
+        [userId]
+    );
+
+    if (userResult.rows.length === 0) {
+        const error = new Error("User not found.");
+        error.statusCode = 404;
+        throw error;
+    }
+
+    // 3. Insert farm
+    const result = await pool.query(
+        `INSERT INTO public.farm (
+            user_id,
+            farm_name,
+            farm_status,
+            created_by,
+            updated_by,
+            created_at,
+            updated_at
+        )
+        VALUES ($1, $2, 1, $1, $1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        RETURNING
+            id,
+            user_id,
+            farm_name,
+            farm_status,
+            created_by,
+            updated_by,
+            created_at,
+            updated_at`,
+        [userId, farmName]
+    );
+
+    return result.rows[0];
+};
