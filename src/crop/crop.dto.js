@@ -1,3 +1,90 @@
+export const UserFarmingDetailsDTO = {
+    type: "object",
+    required: ["crop_id"],
+    properties: {
+        crop_id: {
+            type: "integer",
+            example: 1,
+            description: "Crop ID"
+        },
+
+        // Crop-wise location
+        state_id: {
+            type: "integer",
+            nullable: true,
+            example: 54,
+            description: "State ID where this crop is cultivated"
+        },
+        district_id: {
+            type: "integer",
+            nullable: true,
+            example: 133,
+            description: "District ID where this crop is cultivated"
+        },
+        village_id: {
+            type: "integer",
+            nullable: true,
+            example: 1001,
+            description: "Village ID where this crop is cultivated"
+        },
+        pincode: {
+            type: "string",
+            nullable: true,
+            example: "751001",
+            description: "Pincode of the crop cultivation location"
+        },
+
+        // Crop-wise farming information
+        crop_variety: {
+            type: "string",
+            nullable: true,
+            example: "Swarna"
+        },
+        cultivation_start_date: {
+            type: "string",
+            format: "date",
+            nullable: true,
+            example: "2026-12-01"
+        },
+        expected_harvest_date: {
+            type: "string",
+            format: "date",
+            nullable: true,
+            example: "2027-05-21"
+        },
+        farming_type: {
+            type: "string",
+            nullable: true,
+            example: "Organic"
+        },
+        irrigation_method: {
+            type: "string",
+            nullable: true,
+            example: "Canal"
+        },
+        soil_type: {
+            type: "string",
+            nullable: true,
+            example: "Alluvial"
+        },
+        sowing_method: {
+            type: "string",
+            nullable: true,
+            example: "Direct seeding"
+        },
+        water_source: {
+            type: "string",
+            nullable: true,
+            example: "Borewell"
+        },
+        farm_holding: {
+            type: "number",
+            format: "float",
+            nullable: true,
+            example: 6.5
+        }
+    }
+};
 export const cropSchemas = {
     Crop: {
         type: "object",
@@ -139,6 +226,46 @@ export const cropPaths = {
                 },
                 500: {
                     description: "Unable to update crop"
+                }
+            }
+        }
+    },
+
+    "/api/crop/addFarmingDetails": {
+        post: {
+            tags: ["Crop"],
+            summary: "Save User Farming Details",
+            description: "Insert or update farming details for the authenticated user. A user can have multiple crops, but the same crop cannot be repeated.",
+            security: [
+                {
+                    bearerAuth: []
+                }
+            ],
+            requestBody: {
+                required: true,
+                content: {
+                    "application/json": {
+                        schema: {
+                            $ref: "#/components/schemas/UserFarmingDetailsDTO"
+                        }
+                    }
+                }
+            },
+            responses: {
+                200: {
+                    description: "Farming details saved successfully."
+                },
+                400: {
+                    description: "Invalid crop_id or request data."
+                },
+                401: {
+                    description: "Unauthorized user."
+                },
+                404: {
+                    description: "User not found."
+                },
+                500: {
+                    description: "Internal server error."
                 }
             }
         }

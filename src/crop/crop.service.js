@@ -68,3 +68,176 @@ export const updateCrop = async (cropId, cropData) => {
 
     return result.rows[0];
 };
+
+export const saveUserFarmingDetails = async (userId, input = {}) => {
+    const allowedFields = [
+        "state_id",
+        "district_id",
+        "village_id",
+        "pincode",
+        "crop_variety",
+        "cultivation_start_date",
+        "expected_harvest_date",
+        "farming_type",
+        "irrigation_method",
+        "soil_type",
+        "sowing_method",
+        "water_source",
+        "farm_holding"
+    ];
+
+    const cropId = Number(input.crop_id);
+
+    if (!Number.isInteger(cropId) || cropId <= 0) {
+        const error = new Error("Valid crop_id is required.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    if (!userId || !Number.isInteger(Number(userId))) {
+        const error = new Error("Unauthorized user.");
+        error.statusCode = 401;
+        throw error;
+    }
+
+    // Check whether user exists
+    const userResult = await pool.query(
+        `SELECT id FROM users WHERE id = $1 LIMIT 1`,
+        [Number(userId)]
+    );
+
+    if (userResult.rows.length === 0) {
+        const error = new Error("User not found.");
+        error.statusCode = 404;
+        throw error;
+    }
+
+    // Validate location IDs when supplied
+    const stateId = input.state_id;
+    const districtId = input.district_id;
+    const villageId = input.village_id;
+
+    const validateId = (value, field) => {
+        if (
+            value !== undefined &&
+            value !== null &&
+            (!Number.isInteger(Number(value)) || Number(value) <= 0)
+        ) {
+            const error = new Error(`Valid ${field} is required.`);
+            error.statusCode = 400;
+            throw error;
+        }
+    };
+
+    validateId(stateId, "state_id");
+    validateId(districtId, "district_id");
+    validateId(villageId, "village_id");
+
+    if (districtId !== undefined && districtId !== null) {
+        const districtResult = await pool.query(
+            `SELECT id, state_id FROM districts WHERE id = $1 AND districts_status = 1`,
+            [Number(districtId)]
+        );
+
+        if (districtResult.rows.length === 0) {
+            const error = new Error("Invalid district_id.");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        if (
+            stateId !== undefined &&
+            stateId !== null &&
+            Number(districtResult.rows[0].state_id) !== Number(stateId)
+        ) {
+            const error = new Error(
+                "The selected district does not belong to the selected state."
+            );
+            error.statusCode = 400;
+            throw error;
+        }
+    }
+
+    if (villageId !== undefined && villageId !== null) {
+        const villageResult = await pool.query(
+            `SELECT id, district_id FROM village WHERE id = $1 AND village_status = 1`,
+            [Number(villageId)]
+        );
+
+        if (villageResult.rows.length === 0) {
+            const error = new Error("Invalid village_id.");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        if (
+            districtId !== undefined &&
+            districtId !== null &&
+            Number(villageResult.rows[0].district_id) !== Number(districtId)
+        ) {
+            const error = new Error(
+                "The selected village does not belong to the selected district."
+            );
+            error.statusCode = 400;
+            throw error;
+        }
+    }
+
+    if (input.pincode !== undefined && input.pincode !== null) {
+        if (!/^[1-9][0-9]{5}$/.test(String(input.pincode).trim())) {
+            const error = new Error("Valid 6-digit pincode is required.");
+            error.statusCode = 400;
+            throw error;
+        }
+    }
+
+    // Identify fields supplied by the request
+    const suppliedFields = allowedFields.filter(
+        field =>
+            Object.prototype.hasOwnProperty.call(input, field) &&
+            input[field] !== undefined
+    );
+
+    const columns = ["user_id", "crop_id", ...suppliedFields];
+
+    const values = [
+        Number(userId),
+        cropId,
+        ...suppliedFields.map(field => {
+            if (["state_id", "district_id", "village_id"].includes(field)) {
+                return input[field] === null ? null : Number(input[field]);
+            }
+
+            if (field === "pincode" && input[field] !== null) {
+                return String(input[field]).trim();
+            }
+
+            return input[field];
+        })
+    ];
+
+    const placeholders = values.map(
+        (_, index) => `$${index + 1}`
+    );
+
+    const conflictUpdates = suppliedFields.map(
+        field => `${field} = EXCLUDED.${field}`
+    );
+
+    conflictUpdates.push("updated_at = CURRENT_TIMESTAMP");
+
+    const query = `
+        INSERT INTO user_farming_details (
+            ${columns.join(", ")}
+        )
+        VALUES (${placeholders.join(", ")})
+        ON CONFLICT (user_id, crop_id)
+        DO UPDATE SET
+            ${conflictUpdates.join(", ")}
+        RETURNING *
+    `;
+
+    const result = await pool.query(query, values);
+
+    return result.rows[0];
+};

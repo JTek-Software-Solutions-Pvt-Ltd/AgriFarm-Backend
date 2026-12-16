@@ -4,9 +4,9 @@ import multer from "multer";
 
 import {
     cropList,
-    cropUpdate
+    cropUpdate,saveUserFarmingDetailsController
 } from "./crop.controller.js";
-
+import { authenticateToken } from "../middleware/auth.middleware.js";
 const router = express.Router();
 
 const cropImageUpload = multer({
@@ -41,5 +41,9 @@ router.put(
     cropImageUpload.single("crop_image"),
     cropUpdate
 );
-
+router.post(
+    "/addFarmingDetails",
+    authenticateToken,
+    saveUserFarmingDetailsController
+);
 export default router;

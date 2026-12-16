@@ -3,8 +3,7 @@ import {
     sendLoginOTP,
     verifyLoginOTP,
     getUserProfile,
-    updateUserProfile,
-    saveUserFarmingDetails
+    updateUserProfile
 } from "./auth.service.js";
 
 import {
@@ -246,8 +245,6 @@ export const userProfile = async (req, res, next) => {
     }
 };
 
-
-
 export const updateProfile = async (req, res, next) => {
     console.log('controller');
     try {
@@ -298,34 +295,4 @@ export const updateProfile = async (req, res, next) => {
 };
 
 
-export const saveUserFarmingDetailsController = async (req, res) => {
-    try {
-        const userId = req.user?.userId;
 
-        if (!userId) {
-            return res.status(401).json({
-                success: false,
-                message: "Unauthorized user."
-            });
-        }
-
-        const farmingDetails = await saveUserFarmingDetails(
-            userId,
-            req.body
-        );
-
-        return res.status(200).json({
-            success: true,
-            message: "Farming details saved successfully.",
-            data: farmingDetails
-        });
-
-    } catch (error) {
-        console.error("Save farming details error:", error);
-
-        return res.status(error.statusCode || 500).json({
-            success: false,
-            message: error.message || "Internal server error."
-        });
-    }
-};

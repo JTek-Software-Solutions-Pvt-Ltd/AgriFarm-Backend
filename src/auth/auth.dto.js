@@ -574,45 +574,5 @@ export const authPaths = {
                 }
             }
         }
-    },
-
-    "/api/auth/farmingDetails": {
-        post: {
-            tags: ["Authentication"],
-            summary: "Save User Farming Details",
-            description: "Insert or update farming details for the authenticated user. A user can have multiple crops, but the same crop cannot be repeated.",
-            security: [
-                {
-                    bearerAuth: []
-                }
-            ],
-            requestBody: {
-                required: true,
-                content: {
-                    "application/json": {
-                        schema: {
-                            $ref: "#/components/schemas/UserFarmingDetailsDTO"
-                        }
-                    }
-                }
-            },
-            responses: {
-                200: {
-                    description: "Farming details saved successfully."
-                },
-                400: {
-                    description: "Invalid crop_id or request data."
-                },
-                401: {
-                    description: "Unauthorized user."
-                },
-                404: {
-                    description: "User not found."
-                },
-                500: {
-                    description: "Internal server error."
-                }
-            }
-        }
     }
 };
