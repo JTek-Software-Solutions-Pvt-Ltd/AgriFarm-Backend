@@ -2,7 +2,8 @@
 import {
     getAllCrops,
     updateCrop,
-    saveUserFarmingDetails,addFarm, getUserFarmingDetails,getFarmList,updateFarm,deleteFarm, updateUserFarmingDetails
+    saveUserFarmingDetails,addFarm, getUserFarmingDetails,getFarmList,updateFarm,
+    deleteFarm, updateUserFarmingDetails,deleteUserFarmingDetails
 } from "./crop.service.js";
 
 import {
