@@ -4,6 +4,10 @@ import { cropSchemas, cropPaths } from "../crop/crop.dto.js";
 import { cropPriceImportPaths,nearestMandiPaths,cropPriceComparisonSchemas, cropPriceComparisonPaths} from "../cropPrice/cropPrice.dto.js";
 import { locationSchemas,locationPaths} from "../location/location.dto.js";
 import {
+    cropCalendarSchemas,
+    cropCalendarPaths
+} from "../cropCalendar/cropCalendar.dto.js";
+import {
     weatherSchemas,
     weatherPaths
 } from "../weather/weather.dto.js";
@@ -64,7 +68,8 @@ const swaggerSpec = {
             ...weatherSchemas,
             ...imdSchemas,
             ...locationSchemas,
-            ...cropPriceComparisonSchemas
+            ...cropPriceComparisonSchemas,
+            ...cropCalendarSchemas
             
         }
     },
@@ -77,7 +82,8 @@ const swaggerSpec = {
         ...cropPriceImportPaths,
         ...nearestMandiPaths,
         ...locationPaths,
-        ...cropPriceComparisonPaths
+        ...cropPriceComparisonPaths,
+        ...cropCalendarPaths
     }
 };
 

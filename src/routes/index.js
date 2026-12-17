@@ -3,6 +3,7 @@ import cropRoutes from "../crop/crop.routes.js";
 import weatherRoutes from "../weather/weather.routes.js";
 import cropPriceRoutes from "../cropPrice/cropPrice.routes.js";
 import locationRoutes from "../location/location.routes.js"
+import cropCalendarRoutes from "../cropCalendar/cropCalendar.routes.js";
 
 //import mandiRoutes from "../modules/mandi/mandi.routes.js";
 
@@ -13,6 +14,6 @@ export const registerRoutes = (app) => {
     app.use("/api/weather", weatherRoutes);
     app.use("/api/cropPrice", cropPriceRoutes);
     app.use("/api/location", locationRoutes);
-
+    app.use("/api/cropCalendar", cropCalendarRoutes);
     //app.use("/api/mandi", mandiRoutes);
 };
