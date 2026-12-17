@@ -614,10 +614,11 @@ export const verifyLoginOTP = async ({ mobile, otp }) => {
 };
 
 
+
 export const getUserProfile = async (userId) => {
+    // 1. Get primary user profile
     const query = `
         SELECT
-            -- Primary user details
             u.id AS user_id,
             u.full_name,
             u.photo_url,
@@ -641,28 +642,18 @@ export const getUserProfile = async (userId) => {
 
             u.pincode,
             u.longitude,
-            u.latitude,         
+            u.latitude,
 
-            -- Weather mapping
             u.imd_district_id,
             u.city_forecast_station_code
 
         FROM users u
 
-        LEFT JOIN crop c
-            ON c.id = u.crop_id
-
-        LEFT JOIN country co
-            ON co.id = u.country_id
-
-        LEFT JOIN state s
-            ON s.id = u.state_id
-
-        LEFT JOIN districts d
-            ON d.id = u.district_id
-
-        LEFT JOIN village v
-            ON v.id = u.village_id
+        LEFT JOIN crop c ON c.id = u.crop_id
+        LEFT JOIN country co ON co.id = u.country_id
+        LEFT JOIN state s ON s.id = u.state_id
+        LEFT JOIN districts d ON d.id = u.district_id
+        LEFT JOIN village v ON v.id = u.village_id
 
         WHERE u.id = $1
     `;
@@ -677,6 +668,76 @@ export const getUserProfile = async (userId) => {
 
     const row = result.rows[0];
 
+    // 2. Get farm-wise cultivated land and crop details
+    const farmQuery = `
+        SELECT
+            f.id AS farm_id,
+            f.farm_name,
+            f.farm_holding AS total_farm_land,
+            f.farm_holding_unit,
+
+            COALESCE(
+                SUM(ufd.farm_holding),
+                0
+            ) AS total_farm_cultivated_land,
+
+            COUNT(DISTINCT ufd.crop_id) AS total_crops,
+
+            COALESCE(
+                ARRAY_AGG(DISTINCT c.name)
+                    FILTER (WHERE c.name IS NOT NULL),
+                ARRAY[]::VARCHAR[]
+            ) AS crop_names
+
+        FROM public.farm f
+
+        LEFT JOIN public.user_farming_details ufd
+            ON ufd.farm_id = f.id
+            AND ufd.user_id = f.user_id
+            AND ufd.farming_status = 1
+
+        LEFT JOIN public.crop c
+            ON c.id = ufd.crop_id
+
+        WHERE f.user_id = $1
+          AND f.farm_status = 1
+
+        GROUP BY
+            f.id,
+            f.farm_name,
+            f.farm_holding,
+            f.farm_holding_unit
+
+        ORDER BY f.id ASC
+    `;
+
+    const farmResult = await pool.query(farmQuery, [userId]);
+
+    // 3. Prepare farm-wise response
+    const farms = farmResult.rows.map((farm) => {
+        const totalFarmCultivatedLand =
+            Number(farm.total_farm_cultivated_land || 0);
+
+        const totalFarmLand = Number(farm.total_farm_land || 0);
+
+        return {
+            farmName: farm.farm_name,
+            totalFarmCultivatedLand,
+            remainingFarmland: totalFarmLand - totalFarmCultivatedLand,
+            totalCrops: Number(farm.total_crops),
+            cropNames: farm.crop_names || []
+        };
+    });
+
+    // 4. Calculate overall farm and crop counts
+    const totalFarms = farms.length;
+
+    const totalCrops = farmResult.rows.reduce(
+        (total, farm) => total + Number(farm.total_crops),
+        0
+    );
+
+    // 5. Final profile response
     return {
         user_id: row.user_id,
         full_name: row.full_name,
@@ -704,9 +765,16 @@ export const getUserProfile = async (userId) => {
         latitude: row.latitude,
 
         imd_district_id: row.imd_district_id,
-        city_forecast_station_code: row.city_forecast_station_code
+        city_forecast_station_code: row.city_forecast_station_code,
+
+        farmData: {
+            totalFarms,
+            totalCrops,
+            farms
+        }
     };
 };
+
 
 export const updateUserProfile = async (userId, profileData) => {
     const client = await pool.connect();
