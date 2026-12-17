@@ -120,7 +120,7 @@ export const UserFarmingDetailsDTO = {
         }
     }
 };
-export const UpdateFarmingDetailsDTO = {
+export const UpdateFarmingCropDetailsDTO = {
     type: "object",
     properties: {
         state_id: {
@@ -290,6 +290,7 @@ export const cropSchemas = {
         }
     },
     UserFarmingDetailsDTO,
+    UpdateFarmingCropDetailsDTO,
     AddFarmDTO,
     UpdateFarmDTO
 };
@@ -484,7 +485,7 @@ export const cropPaths = {
                 content: {
                     "application/json": {
                         schema: {
-                            $ref: "#/components/schemas/UpdateFarmingDetailsDTO"
+                            $ref: "#/components/schemas/UpdateFarmingCropDetailsDTO"
                         }
                     }
                 }
