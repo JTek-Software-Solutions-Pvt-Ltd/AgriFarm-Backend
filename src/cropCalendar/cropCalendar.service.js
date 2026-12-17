@@ -118,7 +118,6 @@ export const addCalendarTask = async (userId, taskData = {}) => {
     return result.rows[0];
 };
 
-
 export const listCalendarTasks = async (userId, filters = {}) => {
     const {
         farmId = null,
@@ -152,20 +151,26 @@ export const listCalendarTasks = async (userId, filters = {}) => {
 
         FROM public.calendar_task ct
 
-        LEFT JOIN public.farm f
+        INNER JOIN public.farm f
             ON f.id = ct.farm_id
+            AND f.user_id = ct.user_id
+            AND f.farm_status = 1
 
         LEFT JOIN public.crop c
             ON c.id = ct.crop_id
 
         WHERE ct.user_id = $1
+          AND ct.task_status <> 2
           AND ($2::INTEGER IS NULL OR ct.farm_id = $2)
           AND ($3::INTEGER IS NULL OR ct.crop_id = $3)
           AND ($4::VARCHAR IS NULL OR ct.priority = $4)
           AND ($5::DATE IS NULL OR ct.due_date >= $5)
           AND ($6::DATE IS NULL OR ct.due_date <= $6)
-        AND ct.task_status <> 2
-        ORDER BY ct.due_date ASC, ct.due_time ASC NULLS LAST, ct.id DESC
+
+        ORDER BY
+            ct.due_date ASC,
+            ct.due_time ASC NULLS LAST,
+            ct.id DESC
     `;
 
     const values = [
@@ -181,7 +186,6 @@ export const listCalendarTasks = async (userId, filters = {}) => {
 
     return result.rows;
 };
-
 
 export const deleteCalendarTask = async (userId, taskId) => {
     const userIdNumber = Number(userId);

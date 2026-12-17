@@ -2,7 +2,7 @@
 import {
     getAllCrops,
     updateCrop,
-    saveUserFarmingDetails,addFarm, getUserFarmingDetails,getFarmList
+    saveUserFarmingDetails,addFarm, getUserFarmingDetails,getFarmList,updateFarm,deleteFarm, updateUserFarmingDetails
 } from "./crop.service.js";
 
 import {
@@ -153,6 +153,81 @@ export const saveUserFarmingDetailsController = async (req, res) => {
     }
 };
 
+export const updateUserFarmingDetailsController = async (req, res) => {
+    try {
+        const userId = req.user?.userId;
+        const { farmingDetailsId } = req.params;
+
+        const result = await updateUserFarmingDetails(
+            userId,
+            farmingDetailsId,
+            req.body
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Farming details updated successfully.",
+            data: result
+        });
+    } catch (error) {
+        console.error("Update farming details error:", error);
+
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Internal server error."
+        });
+    }
+};
+
+export const getUserFarmingDetailsController = async (req, res, next) => {
+    try {
+        const userId = req.user?.userId;
+
+        if (!userId) {
+            return res.status(401).json({
+                success: false,
+                message: "Unauthorized user."
+            });
+        }
+
+        const data = await getUserFarmingDetails(userId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Farming details fetched successfully.",
+            data
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const deleteFarmingCropDetailsController = async (req, res) => {
+    try {
+        const userId = req.user?.userId;
+        const { farmingDetailsId } = req.params;
+
+        const result = await deleteUserFarmingDetails(
+            userId,
+            farmingDetailsId
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Farming details deleted successfully.",
+            data: result
+        });
+    } catch (error) {
+        console.error("Delete farming details error:", error);
+
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Internal server error."
+        });
+    }
+};
+
 export const addFarmController = async (req, res) => {
     try {
         const userId = req.user?.userId;
@@ -182,30 +257,32 @@ export const addFarmController = async (req, res) => {
     }
 };
 
-export const getUserFarmingDetailsController = async (req, res, next) => {
+export const updateFarmController = async (req, res) => {
     try {
         const userId = req.user?.userId;
+        const { farmId } = req.params;
 
-        if (!userId) {
-            return res.status(401).json({
-                success: false,
-                message: "Unauthorized user."
-            });
-        }
-
-        const data = await getUserFarmingDetails(userId);
+        const updatedFarm = await updateFarm(
+            userId,
+            farmId,
+            req.body
+        );
 
         return res.status(200).json({
             success: true,
-            message: "Farming details fetched successfully.",
-            data
+            message: "Farm updated successfully.",
+            data: updatedFarm
         });
 
     } catch (error) {
-        next(error);
+        console.error("Update Farm Error:", error);
+
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Internal server error."
+        });
     }
 };
-
 export const getFarmListController = async (req, res, next) => {
     try {
         const userId = req.user?.userId;
@@ -228,5 +305,28 @@ export const getFarmListController = async (req, res, next) => {
 
     } catch (error) {
         next(error);
+    }
+};
+
+export const deleteFarmController = async (req, res) => {
+    try {
+        const userId = req.user?.userId;
+        const { farmId } = req.params;
+
+        const deletedFarm = await deleteFarm(userId, farmId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Farm and associated farming details deleted successfully.",
+            data: deletedFarm
+        });
+
+    } catch (error) {
+        console.error("Delete Farm Error:", error);
+
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Internal server error."
+        });
     }
 };

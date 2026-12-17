@@ -1,8 +1,8 @@
 export const UserFarmingDetailsDTO = {
     type: "object",
-    required: ["crop_id"],
+    required: ["farm_id", "crop_id"],
     properties: {
-         farm_id: {
+        farm_id: {
             type: "integer",
             example: 12,
             description: "Farm ID belonging to the authenticated user"
@@ -86,10 +86,143 @@ export const UserFarmingDetailsDTO = {
             type: "number",
             format: "float",
             nullable: true,
-            example: 6.5
+            example: 6.5,
+            description: "Area allocated to this crop"
+        },
+
+        // Agriculture year and crop classification
+        agriculture_year: {
+            type: "string",
+            nullable: true,
+            pattern: "^\\d{4}-\\d{2}$",
+            example: "2026-27",
+            description: "Agriculture year in YYYY-YY format"
+        },
+        season: {
+            type: "string",
+            nullable: true,
+            enum: ["rabi", "kharif"],
+            example: "kharif",
+            description: "Agriculture season"
+        },
+        primary_crop: {
+            type: "integer",
+            nullable: true,
+            enum: [0, 1],
+            example: 1,
+            description: "1 = Primary crop, 0 = Non-primary crop"
+        },
+        crop_category: {
+            type: "string",
+            nullable: true,
+            example: "Food Grain",
+            description: "Category of the crop"
         }
     }
 };
+export const UpdateFarmingDetailsDTO = {
+    type: "object",
+    properties: {
+        state_id: {
+            type: "integer",
+            nullable: true,
+            example: 55
+        },
+        district_id: {
+            type: "integer",
+            nullable: true,
+            example: 634
+        },
+        village_id: {
+            type: "integer",
+            nullable: true,
+            example: 1001
+        },
+        pincode: {
+            type: "string",
+            nullable: true,
+            example: "500001"
+        },
+        crop_variety: {
+            type: "string",
+            nullable: true,
+            example: "Hybrid"
+        },
+        cultivation_start_date: {
+            type: "string",
+            format: "date",
+            nullable: true,
+            example: "2026-06-15"
+        },
+        expected_harvest_date: {
+            type: "string",
+            format: "date",
+            nullable: true,
+            example: "2026-10-15"
+        },
+        farming_type: {
+            type: "string",
+            nullable: true,
+            example: "Organic"
+        },
+        irrigation_method: {
+            type: "string",
+            nullable: true,
+            example: "Drip"
+        },
+        soil_type: {
+            type: "string",
+            nullable: true,
+            example: "Black Soil"
+        },
+        sowing_method: {
+            type: "string",
+            nullable: true,
+            example: "Direct Sowing"
+        },
+        water_source: {
+            type: "string",
+            nullable: true,
+            example: "Borewell"
+        },
+        farm_holding: {
+            type: "number",
+            format: "float",
+            nullable: true,
+            example: 2.5
+        },
+
+        // Agriculture year and crop classification
+        agriculture_year: {
+            type: "string",
+            nullable: true,
+            pattern: "^\\d{4}-\\d{2}$",
+            example: "2026-27",
+            description: "Agriculture year in YYYY-YY format"
+        },
+        season: {
+            type: "string",
+            nullable: true,
+            enum: ["rabi", "kharif"],
+            example: "kharif",
+            description: "Agriculture season"
+        },
+        primary_crop: {
+            type: "integer",
+            nullable: true,
+            enum: [0, 1],
+            example: 1,
+            description: "1 = Primary crop, 0 = Non-primary crop"
+        },
+        crop_category: {
+            type: "string",
+            nullable: true,
+            example: "Food Grain",
+            description: "Category of the crop"
+        }
+    }
+};
+
 export const AddFarmDTO = {
     type: "object",
     required: ["farm_name"],
@@ -115,6 +248,33 @@ export const AddFarmDTO = {
         }
     }
 };
+
+export const UpdateFarmDTO = {
+    type: "object",
+    required: ["farm_name"],
+    properties: {
+        farm_name: {
+            type: "string",
+            maxLength: 150,
+            example: "My Paddy Farm",
+            description: "Name of the farm"
+        },
+        farm_holding: {
+            type: "number",
+            nullable: true,
+            example: 5,
+            description: "Total land holding of this farm."
+        },
+        farm_holding_unit: {
+            type: "string",
+            enum: ["Acre", "Guntha"],
+            default: "Acre",
+            example: "Acre",
+            description: "Measurement unit for farm holding."
+        }
+    }
+};
+
 export const cropSchemas = {
     Crop: {
         type: "object",
@@ -130,7 +290,8 @@ export const cropSchemas = {
         }
     },
     UserFarmingDetailsDTO,
-    AddFarmDTO
+    AddFarmDTO,
+    UpdateFarmDTO
 };
 
 export const cropPaths = {
@@ -302,14 +463,20 @@ export const cropPaths = {
             }
         }
     },
-    "/api/crop/addFarm": {
-        post: {
+
+    "/api/crop/updateFarmingCropDetails/{farmingDetailsId}": {
+        put: {
             tags: ["Crop"],
-            summary: "Add Farm",
-            description: "Create a new farm for the authenticated user.",
-            security: [
+            summary: "Update user farming details",
+            description: "Updates supplied fields for an existing farming details record belonging to the authenticated user.",
+            security: [{ bearerAuth: [] }],
+            parameters: [
                 {
-                    bearerAuth: []
+                    in: "path",
+                    name: "farmingDetailsId",
+                    required: true,
+                    schema: { type: "integer" },
+                    description: "Farming details record ID"
                 }
             ],
             requestBody: {
@@ -317,23 +484,45 @@ export const cropPaths = {
                 content: {
                     "application/json": {
                         schema: {
-                            $ref: "#/components/schemas/AddFarmDTO"
+                            $ref: "#/components/schemas/UpdateFarmingDetailsDTO"
                         }
                     }
                 }
             },
             responses: {
-                201: {
-                    description: "Farm added successfully."
-                },
-                400: {
-                    description: "Invalid farm name."
+                200: { description: "Farming details updated successfully." },
+                400: { description: "Invalid request." },
+                401: { description: "Unauthorized." },
+                404: { description: "Farming details not found." },
+                500: { description: "Internal server error." }
+            }
+        }
+    },
+
+    "/api/crop/deleteFarmingCropDetails/{farmingDetailsId}": {
+        delete: {
+            tags: ["Crop"],
+            summary: "Delete farming crop details",
+            description: "Soft deletes farming details belonging to the authenticated user by setting farming_status to 0.",
+            security: [{ bearerAuth: [] }],
+            parameters: [
+                {
+                    in: "path",
+                    name: "farmingDetailsId",
+                    required: true,
+                    schema: { type: "integer" },
+                    description: "Farming details record ID"
+                }
+            ],
+            responses: {
+                200: {
+                    description: "Farming details deleted successfully."
                 },
                 401: {
-                    description: "Unauthorized user."
+                    description: "Unauthorized."
                 },
                 404: {
-                    description: "User not found."
+                    description: "Farming details not found or already deleted."
                 },
                 500: {
                     description: "Internal server error."
@@ -341,6 +530,7 @@ export const cropPaths = {
             }
         }
     },
+
     "/api/crop/farmingDetails": {
         get: {
             tags: ["Crop"],
@@ -476,8 +666,99 @@ export const cropPaths = {
                 }
             }
         }
-    }, 
+    },
+    "/api/crop/addFarm": {
+        post: {
+            tags: ["Crop"],
+            summary: "Add Farm",
+            description: "Create a new farm for the authenticated user.",
+            security: [
+                {
+                    bearerAuth: []
+                }
+            ],
+            requestBody: {
+                required: true,
+                content: {
+                    "application/json": {
+                        schema: {
+                            $ref: "#/components/schemas/AddFarmDTO"
+                        }
+                    }
+                }
+            },
+            responses: {
+                201: {
+                    description: "Farm added successfully."
+                },
+                400: {
+                    description: "Invalid farm name."
+                },
+                401: {
+                    description: "Unauthorized user."
+                },
+                404: {
+                    description: "User not found."
+                },
+                500: {
+                    description: "Internal server error."
+                }
+            }
+        }
+    },
 
+    "/api/crop/updateFarm/{farmId}": {
+        put: {
+            tags: ["Crop"],
+            summary: "Update Farm",
+            description:
+                "Update farm details belonging to the authenticated user.",
+            security: [
+                {
+                    bearerAuth: []
+                }
+            ],
+            parameters: [
+                {
+                    name: "farmId",
+                    in: "path",
+                    required: true,
+                    schema: {
+                        type: "integer",
+                        example: 12
+                    }
+                }
+            ],
+            requestBody: {
+                required: true,
+                content: {
+                    "application/json": {
+                        schema: {
+                            $ref: "#/components/schemas/UpdateFarmDTO"
+                        }
+                    }
+                }
+            },
+            responses: {
+                200: {
+                    description: "Farm updated successfully."
+                },
+                400: {
+                    description: "Invalid request data."
+                },
+                401: {
+                    description: "Unauthorized user."
+                },
+                404: {
+                    description: "Farm not found or does not belong to this user."
+                },
+                500: {
+                    description: "Internal server error."
+                }
+            }
+        }
+    },
+   
     "/api/crop/farmList": {
         get: {
             tags: ["Crop"],
@@ -555,8 +836,45 @@ export const cropPaths = {
                 }
             }
         }
+    },
+
+    "/api/crop/deleteFarm/{farmId}": {
+        delete: {
+            tags: ["Crop"],
+            summary: "Delete Farm",
+            description:
+                "Soft delete a farm and deactivate all associated farming details. No database records are physically deleted.",
+            security: [
+                {
+                    bearerAuth: []
+                }
+            ],
+            parameters: [
+                {
+                    name: "farmId",
+                    in: "path",
+                    required: true,
+                    schema: {
+                        type: "integer",
+                        example: 12
+                    }
+                }
+            ],
+            responses: {
+                200: {
+                    description: "Farm and associated farming details deactivated successfully."
+                },
+                401: {
+                    description: "Unauthorized user."
+                },
+                404: {
+                    description: "Farm not found or already deleted."
+                },
+                500: {
+                    description: "Internal server error."
+                }
+            }
+        }
     }
-
-
 
 };

@@ -5,7 +5,8 @@ import multer from "multer";
 import {
     cropList,
     cropUpdate,saveUserFarmingDetailsController,addFarmController,getUserFarmingDetailsController,
-    getFarmListController
+    getFarmListController, updateFarmController,deleteFarmController,updateUserFarmingDetailsController,
+    deleteFarmingCropDetailsController
 } from "./crop.controller.js";
 import { authenticateToken } from "../middleware/auth.middleware.js";
 const router = express.Router();
@@ -47,6 +48,18 @@ router.post(
     authenticateToken,
     saveUserFarmingDetailsController
 );
+
+router.put(
+    "/updateFarmingCropDetails/:farmingDetailsId",
+    authenticateToken,
+    updateUserFarmingDetailsController
+);
+
+router.delete(
+    "/deleteFarmingCropDetails/:farmingDetailsId",
+    authenticateToken,
+    deleteFarmingCropDetailsController
+);
 router.post(
     "/addFarm",
     authenticateToken,
@@ -63,5 +76,18 @@ router.get(
     "/farmList",
     authenticateToken,
     getFarmListController
+);
+// UPDATE FARM
+router.put(
+    "/updateFarm/:farmId",
+    authenticateToken,
+    updateFarmController
+);
+
+// DELETE FARM (SOFT DELETE)
+router.delete(
+    "/deleteFarm/:farmId",
+    authenticateToken,
+    deleteFarmController
 );
 export default router;
