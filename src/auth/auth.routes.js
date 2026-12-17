@@ -50,7 +50,7 @@ router.get("/profile/:user_id", userProfile);
 router.put(
     "/updateProfile/:user_id",
     authenticateToken,
-    profilePhotoUpload.single("photo_url"),
+    profilePhotoUpload.single("photo"),
     updateProfile
 );
 
