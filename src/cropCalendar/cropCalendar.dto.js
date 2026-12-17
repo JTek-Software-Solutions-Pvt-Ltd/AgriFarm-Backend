@@ -208,5 +208,49 @@ export const cropCalendarPaths = {
                 }
             }
         }
+    },
+
+    "/api/cropCalendar/deleteCalendarTask/{taskId}": {
+        delete: {
+            tags: ["Crop Calendar"],
+            summary: "Delete Calendar Task",
+            description:
+                "Soft delete a calendar task by setting task_status to 2. Only the task owner can delete it.",
+            security: [
+                {
+                    bearerAuth: []
+                }
+            ],
+            parameters: [
+                {
+                    name: "taskId",
+                    in: "path",
+                    required: true,
+                    schema: {
+                        type: "integer",
+                        example: 15
+                    },
+                    description: "Calendar task ID"
+                }
+            ],
+            responses: {
+                200: {
+                    description: "Calendar task deleted successfully."
+                },
+                400: {
+                    description: "Invalid task ID."
+                },
+                401: {
+                    description: "Unauthorized user."
+                },
+                404: {
+                    description: "Task not found or already deleted."
+                },
+                500: {
+                    description: "Internal server error."
+                }
+            }
+        }
     }
+
 };

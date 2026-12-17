@@ -142,7 +142,7 @@ export const listCalendarTasks = async (userId, filters = {}) => {
             ct.title,
             ct.category,
             ct.priority,
-
+            ct.task_status,
             ct.due_date,
             ct.due_time,
             ct.reminder_date,
@@ -164,7 +164,7 @@ export const listCalendarTasks = async (userId, filters = {}) => {
           AND ($4::VARCHAR IS NULL OR ct.priority = $4)
           AND ($5::DATE IS NULL OR ct.due_date >= $5)
           AND ($6::DATE IS NULL OR ct.due_date <= $6)
-
+        AND ct.task_status <> 2
         ORDER BY ct.due_date ASC, ct.due_time ASC NULLS LAST, ct.id DESC
     `;
 
@@ -180,4 +180,60 @@ export const listCalendarTasks = async (userId, filters = {}) => {
     const result = await pool.query(query, values);
 
     return result.rows;
+};
+
+
+export const deleteCalendarTask = async (userId, taskId) => {
+    const userIdNumber = Number(userId);
+    const taskIdNumber = Number(taskId);
+
+    if (!Number.isInteger(userIdNumber) || userIdNumber <= 0) {
+        const error = new Error("Unauthorized user.");
+        error.statusCode = 401;
+        throw error;
+    }
+
+    if (!Number.isInteger(taskIdNumber) || taskIdNumber <= 0) {
+        const error = new Error("Valid taskId is required.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const query = `
+        UPDATE public.calendar_task
+        SET
+            task_status = 2,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1
+          AND user_id = $2
+          AND task_status <> 2
+        RETURNING
+            id AS task_id,
+            user_id,
+            farm_id,
+            crop_id,
+            title,
+            category,
+            priority,
+            due_date,
+            due_time,
+            reminder_date,
+            task_status,
+            updated_at
+    `;
+
+    const result = await pool.query(query, [
+        taskIdNumber,
+        userIdNumber
+    ]);
+
+    if (result.rows.length === 0) {
+        const error = new Error(
+            "Calendar task not found or already deleted."
+        );
+        error.statusCode = 404;
+        throw error;
+    }
+
+    return result.rows[0];
 };

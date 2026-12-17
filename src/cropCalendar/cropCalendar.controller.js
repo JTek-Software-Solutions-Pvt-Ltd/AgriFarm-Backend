@@ -1,5 +1,5 @@
 import {
-    addCalendarTask, listCalendarTasks
+    addCalendarTask, listCalendarTasks, deleteCalendarTask
 } from "./cropCalendar.service.js";
 
 
@@ -104,5 +104,28 @@ export const listCalendarTasksController = async (req, res, next) => {
 
     } catch (error) {
         next(error);
+    }
+};
+
+export const deleteCalendarTaskController = async (req, res) => {
+    try {
+        const userId = req.user?.userId;
+        const { taskId } = req.params;
+
+        const deletedTask = await deleteCalendarTask(userId, taskId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Calendar task deleted successfully.",
+            data: deletedTask
+        });
+
+    } catch (error) {
+        console.error("Delete Calendar Task Error:", error);
+
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Internal server error."
+        });
     }
 };
