@@ -614,7 +614,6 @@ export const verifyLoginOTP = async ({ mobile, otp }) => {
 };
 
 
-
 export const getUserProfile = async (userId) => {
     // 1. Get primary user profile
     const query = `
@@ -687,7 +686,18 @@ export const getUserProfile = async (userId) => {
                 ARRAY_AGG(DISTINCT c.name)
                     FILTER (WHERE c.name IS NOT NULL),
                 ARRAY[]::VARCHAR[]
-            ) AS crop_names
+            ) AS crop_names,
+
+            COALESCE(
+                JSONB_AGG(
+                    DISTINCT JSONB_BUILD_OBJECT(
+                        'cropId', ufd.crop_id,
+                        'cropName', c.name,
+                        'primary_crop', ufd.primary_crop
+                    )
+                ) FILTER (WHERE ufd.crop_id IS NOT NULL),
+                '[]'::JSONB
+            ) AS crops
 
         FROM public.farm f
 
@@ -718,14 +728,17 @@ export const getUserProfile = async (userId) => {
         const totalFarmCultivatedLand =
             Number(farm.total_farm_cultivated_land || 0);
 
-        const totalFarmLand = Number(farm.total_farm_land || 0);
+        const totalFarmLand =
+            Number(farm.total_farm_land || 0);
 
         return {
+            farmId: farm.farm_id,
             farmName: farm.farm_name,
             totalFarmCultivatedLand,
             remainingFarmland: totalFarmLand - totalFarmCultivatedLand,
             totalCrops: Number(farm.total_crops),
-            cropNames: farm.crop_names || []
+            cropNames: farm.crop_names || [],
+            crops: farm.crops || []
         };
     });
 
@@ -774,7 +787,6 @@ export const getUserProfile = async (userId) => {
         }
     };
 };
-
 
 export const updateUserProfile = async (userId, profileData) => {
     const client = await pool.connect();
