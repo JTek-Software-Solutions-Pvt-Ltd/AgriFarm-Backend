@@ -807,7 +807,7 @@ export const deleteUserFarmingDetails = async (
     const query = `
         UPDATE public.user_farming_details
         SET
-            farming_status = 0,
+            farming_status = 2,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = $1
           AND user_id = $2
@@ -1153,7 +1153,7 @@ export const deleteFarm = async (userId, farmId) => {
         // Deactivate all farming details associated with this farm.
         const farmingDetailsResult = await client.query(
             `UPDATE public.user_farming_details
-             SET farming_status = 0,
+             SET farming_status = 2,
                  updated_at = CURRENT_TIMESTAMP
              WHERE farm_id = $1
                AND user_id = $2
