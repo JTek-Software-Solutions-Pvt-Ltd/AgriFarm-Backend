@@ -70,6 +70,7 @@ export const updateCrop = async (cropId, cropData) => {
 };
 
 export const saveUserFarmingDetails = async (userId, input = {}) => {
+
     const allowedFields = [
         "crop_variety",
         "cultivation_start_date",
@@ -80,6 +81,7 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         "sowing_method",
         "water_source",
         "farm_holding",
+        "farm_holding_decimal",
         "agriculture_year",
         "season",
         "primary_crop",
@@ -96,22 +98,22 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         throw error;
     };
 
-    // Validate authenticated user
+    // 1. Validate authenticated user
     if (!Number.isInteger(userIdNumber) || userIdNumber <= 0) {
         throwError("Unauthorized user.", 401);
     }
 
-    // Validate farm_id
+    // 2. Validate farm_id
     if (!Number.isInteger(farmId) || farmId <= 0) {
         throwError("Valid farm_id is required.");
     }
 
-    // Validate crop_id
+    // 3. Validate crop_id
     if (!Number.isInteger(cropId) || cropId <= 0) {
         throwError("Valid crop_id is required.");
     }
 
-    // Check whether user exists
+    // 4. Check whether user exists
     const userResult = await pool.query(
         `SELECT id
          FROM public.users
@@ -124,7 +126,7 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         throwError("User not found.", 404);
     }
 
-    // Check whether farm belongs to this user and is active
+    // 5. Check whether farm belongs to this user and is active
     const farmResult = await pool.query(
         `SELECT id
          FROM public.farm
@@ -141,18 +143,41 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         );
     }
 
-    // Validate crop-specific farm holding
-    if (input.farm_holding !== undefined && input.farm_holding !== null) {
+    // 6. Validate crop-wise whole-number holding
+    if (
+        input.farm_holding !== undefined &&
+        input.farm_holding !== null
+    ) {
         const farmHolding = Number(input.farm_holding);
 
-        if (!Number.isFinite(farmHolding) || farmHolding < 0) {
+        if (!Number.isInteger(farmHolding) || farmHolding < 0) {
             throwError(
-                "farm_holding must be a valid non-negative number."
+                "farm_holding must be a non-negative integer."
             );
         }
     }
 
-    // Validate agriculture_year (e.g. 2025-26)
+    // 7. Validate crop-wise fractional holding (0-99)
+    if (
+        input.farm_holding_decimal !== undefined &&
+        input.farm_holding_decimal !== null
+    ) {
+        const farmHoldingDecimal = Number(
+            input.farm_holding_decimal
+        );
+
+        if (
+            !Number.isInteger(farmHoldingDecimal) ||
+            farmHoldingDecimal < 0 ||
+            farmHoldingDecimal > 99
+        ) {
+            throwError(
+                "farm_holding_decimal must be an integer between 0 and 99."
+            );
+        }
+    }
+
+    // 8. Validate agriculture_year (e.g. 2026-27)
     if (
         input.agriculture_year !== undefined &&
         input.agriculture_year !== null
@@ -161,11 +186,13 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
 
         if (!/^(\d{4})-(\d{2})$/.test(agricultureYear)) {
             throwError(
-                "Valid agriculture_year is required (e.g. 2025-26)."
+                "Valid agriculture_year is required (e.g. 2026-27)."
             );
         }
 
-        const [startYear, endYear] = agricultureYear.split("-").map(Number);
+        const [startYear, endYear] = agricultureYear
+            .split("-")
+            .map(Number);
 
         if (endYear !== (startYear + 1) % 100) {
             throwError(
@@ -174,7 +201,7 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         }
     }
 
-    // Validate season
+    // 9. Validate season
     if (input.season !== undefined && input.season !== null) {
         const season = String(input.season).trim().toLowerCase();
 
@@ -183,7 +210,7 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         }
     }
 
-    // Validate primary_crop
+    // 10. Validate primary_crop
     if (input.primary_crop !== undefined && input.primary_crop !== null) {
         const primaryCrop = Number(input.primary_crop);
 
@@ -192,7 +219,7 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         }
     }
 
-    // Validate crop_category
+    // 11. Validate crop_category
     if (
         input.crop_category !== undefined &&
         input.crop_category !== null
@@ -205,13 +232,14 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         }
     }
 
-    // Identify fields supplied by the request
+    // 12. Identify fields supplied by the request
     const suppliedFields = allowedFields.filter(
         field =>
             Object.prototype.hasOwnProperty.call(input, field) &&
             input[field] !== undefined
     );
 
+    // 13. Prepare insert columns
     const columns = [
         "user_id",
         "farm_id",
@@ -219,7 +247,7 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         ...suppliedFields
     ];
 
-    // Convert values according to their field types
+    // 14. Convert values according to their field types
     const values = [
         userIdNumber,
         farmId,
@@ -231,11 +259,11 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
                 return null;
             }
 
-            if (field === "primary_crop") {
-                return Number(value);
-            }
-
-            if (field === "farm_holding") {
+            if (
+                field === "primary_crop" ||
+                field === "farm_holding" ||
+                field === "farm_holding_decimal"
+            ) {
                 return Number(value);
             }
 
@@ -259,6 +287,7 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         (_, index) => `$${index + 1}`
     );
 
+    // 15. Prepare conflict update fields
     const conflictUpdates = [
         "farm_id = EXCLUDED.farm_id",
         ...suppliedFields.map(
@@ -267,6 +296,7 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         "updated_at = CURRENT_TIMESTAMP"
     ];
 
+    // 16. Insert or update farming details
     const query = `
         INSERT INTO public.user_farming_details (
             ${columns.join(", ")}
@@ -298,6 +328,7 @@ export const updateUserFarmingDetails = async (
         "sowing_method",
         "water_source",
         "farm_holding",
+        "farm_holding_decimal",
         "agriculture_year",
         "season",
         "primary_crop",
@@ -313,17 +344,17 @@ export const updateUserFarmingDetails = async (
         throw error;
     };
 
-    // Validate authenticated user
+    // 1. Validate authenticated user
     if (!Number.isInteger(userIdNumber) || userIdNumber <= 0) {
         throwError("Unauthorized user.", 401);
     }
 
-    // Validate farming details ID
+    // 2. Validate farming details ID
     if (!Number.isInteger(detailsIdNumber) || detailsIdNumber <= 0) {
         throwError("Valid farmingDetailsId is required.");
     }
 
-    // Identify supplied fields
+    // 3. Identify supplied fields
     const suppliedFields = allowedFields.filter(
         field =>
             Object.prototype.hasOwnProperty.call(input, field) &&
@@ -334,7 +365,7 @@ export const updateUserFarmingDetails = async (
         throwError("At least one valid field is required to update.");
     }
 
-    // Verify farming details ownership and active farm
+    // 4. Verify farming details ownership and active farm
     const existingResult = await pool.query(
         `SELECT ufd.id
          FROM public.user_farming_details ufd
@@ -356,18 +387,39 @@ export const updateUserFarmingDetails = async (
         );
     }
 
-    // Validate farm holding
-    if (input.farm_holding !== undefined && input.farm_holding !== null) {
+    // 5. Validate whole-number crop holding
+    if (
+        input.farm_holding !== undefined &&
+        input.farm_holding !== null
+    ) {
         const holding = Number(input.farm_holding);
 
-        if (!Number.isFinite(holding) || holding < 0) {
+        if (!Number.isInteger(holding) || holding < 0) {
             throwError(
-                "farm_holding must be a valid non-negative number."
+                "farm_holding must be a non-negative integer."
             );
         }
     }
 
-    // Validate agriculture year (YYYY-YY)
+    // 6. Validate fractional crop holding (integer 0-99)
+    if (
+        input.farm_holding_decimal !== undefined &&
+        input.farm_holding_decimal !== null
+    ) {
+        const holdingDecimal = Number(input.farm_holding_decimal);
+
+        if (
+            !Number.isInteger(holdingDecimal) ||
+            holdingDecimal < 0 ||
+            holdingDecimal > 99
+        ) {
+            throwError(
+                "farm_holding_decimal must be an integer between 0 and 99."
+            );
+        }
+    }
+
+    // 7. Validate agriculture year (YYYY-YY)
     if (
         input.agriculture_year !== undefined &&
         input.agriculture_year !== null
@@ -391,7 +443,7 @@ export const updateUserFarmingDetails = async (
         }
     }
 
-    // Validate season
+    // 8. Validate season
     if (input.season !== undefined && input.season !== null) {
         const season = String(input.season).trim().toLowerCase();
 
@@ -400,7 +452,7 @@ export const updateUserFarmingDetails = async (
         }
     }
 
-    // Validate primary crop
+    // 9. Validate primary crop
     if (
         input.primary_crop !== undefined &&
         input.primary_crop !== null
@@ -412,7 +464,7 @@ export const updateUserFarmingDetails = async (
         }
     }
 
-    // Validate crop category
+    // 10. Validate crop category
     if (
         input.crop_category !== undefined &&
         input.crop_category !== null
@@ -425,18 +477,21 @@ export const updateUserFarmingDetails = async (
         }
     }
 
-    // Build dynamic UPDATE query
+    // 11. Build dynamic UPDATE query
     const values = [];
     const setClauses = [];
 
     suppliedFields.forEach(field => {
         let value = input[field];
 
-        if (field === "primary_crop" && value !== null) {
-            value = Number(value);
-        }
-
-        if (field === "farm_holding" && value !== null) {
+        if (
+            [
+                "primary_crop",
+                "farm_holding",
+                "farm_holding_decimal"
+            ].includes(field) &&
+            value !== null
+        ) {
             value = Number(value);
         }
 
@@ -462,6 +517,7 @@ export const updateUserFarmingDetails = async (
     values.push(userIdNumber);
     const userIdParam = `$${values.length}`;
 
+    // 12. Execute UPDATE
     const query = `
         UPDATE public.user_farming_details
         SET
@@ -499,7 +555,10 @@ export const getUserFarmingDetails = async (userId) => {
 
             ufd.farm_id,
             f.farm_name,
+
+            -- Total farm holding from farm table
             f.farm_holding AS total_farm_holding,
+            f.farm_holding_decimal AS total_farm_holding_decimal,
             f.farm_holding_unit,
 
             ufd.crop_id,
@@ -517,8 +576,9 @@ export const getUserFarmingDetails = async (userId) => {
 
             f.pincode,
 
-            -- Crop-wise holding
+            -- Crop-wise holding from user_farming_details
             ufd.farm_holding AS crop_farm_holding,
+            ufd.farm_holding_decimal AS crop_farm_holding_decimal,
 
             ufd.crop_variety,
             ufd.cultivation_start_date,
@@ -563,16 +623,21 @@ export const getUserFarmingDetails = async (userId) => {
 
     return {
         farming_details: result.rows.map(row => ({
+
             farming_details_id: row.farming_details_id,
 
             farm_id: row.farm_id,
             farm_name: row.farm_name,
+
+            // Total farm holding
             total_farm_holding: row.total_farm_holding,
+            total_farm_holding_decimal: row.total_farm_holding_decimal,
             farm_holding_unit: row.farm_holding_unit,
 
             crop_id: row.crop_id,
             crop_name: row.crop_name,
 
+            // Farm location
             state_id: row.state_id,
             state: row.state,
 
@@ -582,11 +647,11 @@ export const getUserFarmingDetails = async (userId) => {
             village_id: row.village_id,
             village: row.village,
 
-            // Pincode now comes from farm table
             pincode: row.pincode,
 
-            // Crop-wise farm holding
+            // Crop-wise allocated holding
             farm_holding: row.crop_farm_holding,
+            farm_holding_decimal: row.crop_farm_holding_decimal,
 
             crop_variety: row.crop_variety,
             cultivation_start_date: row.cultivation_start_date,
@@ -601,6 +666,7 @@ export const getUserFarmingDetails = async (userId) => {
             season: row.season,
             primary_crop: row.primary_crop,
             crop_category: row.crop_category
+
         }))
     };
 };
@@ -668,6 +734,13 @@ export const addFarm = async (userId, farmData = {}) => {
             ? null
             : Number(farmData.farm_holding);
 
+    const farmHoldingDecimal =
+        farmData.farm_holding_decimal === undefined ||
+        farmData.farm_holding_decimal === null ||
+        farmData.farm_holding_decimal === ""
+            ? 0
+            : Number(farmData.farm_holding_decimal);
+
     const farmHoldingUnit = String(
         farmData.farm_holding_unit ?? "Acre"
     ).trim();
@@ -693,22 +766,39 @@ export const addFarm = async (userId, farmData = {}) => {
         throwError("Farm name cannot exceed 150 characters.");
     }
 
-    // 2. Validate farm holding
+    // 2. Validate whole-number farm holding
     if (
         farmHolding !== null &&
-        (!Number.isFinite(farmHolding) || farmHolding < 0)
+        (!Number.isInteger(farmHolding) || farmHolding < 0)
     ) {
         throwError(
-            "Farm holding must be a valid non-negative number."
+            "Farm holding must be a non-negative integer."
         );
     }
 
-    // 3. Validate measurement unit
+    // 3. Validate fractional farm holding (integer 0-99)
+    if (
+        !Number.isInteger(farmHoldingDecimal) ||
+        farmHoldingDecimal < 0 ||
+        farmHoldingDecimal > 99
+    ) {
+        throwError(
+            "Farm holding decimal must be an integer between 0 and 99."
+        );
+    }
+
+    if (farmHolding === null && farmHoldingDecimal !== 0) {
+        throwError(
+            "Farm holding is required when a fractional portion is provided."
+        );
+    }
+
+    // 4. Validate measurement unit
     if (!["Acre", "Guntha"].includes(farmHoldingUnit)) {
         throwError("Farm holding unit must be Acre or Guntha.");
     }
 
-    // 4. Validate location IDs
+    // 5. Validate location IDs
     if (
         !Number.isInteger(stateId) ||
         !Number.isInteger(districtId) ||
@@ -722,12 +812,12 @@ export const addFarm = async (userId, farmData = {}) => {
         );
     }
 
-    // 5. Validate pincode
+    // 6. Validate pincode
     if (!/^[1-9][0-9]{5}$/.test(pincode)) {
         throwError("A valid 6-digit Indian pincode is required.");
     }
 
-    // 6. Validate user
+    // 7. Validate user
     const userResult = await pool.query(
         `SELECT id
          FROM public.users
@@ -740,7 +830,7 @@ export const addFarm = async (userId, farmData = {}) => {
         throwError("User not found.", 404);
     }
 
-    // 7. Validate active state
+    // 8. Validate active state
     const stateResult = await pool.query(
         `SELECT id
          FROM public.state
@@ -754,7 +844,7 @@ export const addFarm = async (userId, farmData = {}) => {
         throwError("Invalid or inactive state.");
     }
 
-    // 8. Validate district belongs to selected state
+    // 9. Validate district belongs to selected state
     const districtResult = await pool.query(
         `SELECT id
          FROM public.districts
@@ -771,7 +861,7 @@ export const addFarm = async (userId, farmData = {}) => {
         );
     }
 
-    // 9. Validate village belongs to selected district
+    // 10. Validate village belongs to selected district
     const villageResult = await pool.query(
         `SELECT id
          FROM public.village
@@ -788,12 +878,13 @@ export const addFarm = async (userId, farmData = {}) => {
         );
     }
 
-    // 10. Insert farm with location and pincode
+    // 11. Insert farm with holding, location and pincode
     const result = await pool.query(
         `INSERT INTO public.farm (
             user_id,
             farm_name,
             farm_holding,
+            farm_holding_decimal,
             farm_holding_unit,
             state_id,
             district_id,
@@ -806,7 +897,7 @@ export const addFarm = async (userId, farmData = {}) => {
             updated_at
         )
         VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8,
+            $1, $2, $3, $4, $5, $6, $7, $8, $9,
             1, $1, $1,
             CURRENT_TIMESTAMP,
             CURRENT_TIMESTAMP
@@ -816,6 +907,7 @@ export const addFarm = async (userId, farmData = {}) => {
             user_id,
             farm_name,
             farm_holding,
+            farm_holding_decimal,
             farm_holding_unit,
             state_id,
             district_id,
@@ -830,6 +922,7 @@ export const addFarm = async (userId, farmData = {}) => {
             userId,
             farmName,
             farmHolding,
+            farmHoldingDecimal,
             farmHoldingUnit,
             stateId,
             districtId,
@@ -864,6 +957,7 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
     const allowedFields = [
         "farm_name",
         "farm_holding",
+        "farm_holding_decimal",
         "farm_holding_unit",
         "state_id",
         "district_id",
@@ -929,7 +1023,7 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
             updates.push(`farm_name = $${values.length}`);
         }
 
-        // 5. Validate and prepare farm holding
+        // 5. Validate and prepare whole-number farm holding
         if (suppliedFields.includes("farm_holding")) {
             const farmHolding =
                 farmData.farm_holding === null ||
@@ -939,10 +1033,10 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
 
             if (
                 farmHolding !== null &&
-                (!Number.isFinite(farmHolding) || farmHolding < 0)
+                (!Number.isInteger(farmHolding) || farmHolding < 0)
             ) {
                 throwError(
-                    "Farm holding must be a valid non-negative number."
+                    "Farm holding must be a non-negative integer."
                 );
             }
 
@@ -950,7 +1044,32 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
             updates.push(`farm_holding = $${values.length}`);
         }
 
-        // 6. Validate and prepare farm holding unit
+        // 6. Validate and prepare fractional farm holding
+        if (suppliedFields.includes("farm_holding_decimal")) {
+            const farmHoldingDecimal =
+                farmData.farm_holding_decimal === null ||
+                farmData.farm_holding_decimal === ""
+                    ? null
+                    : Number(farmData.farm_holding_decimal);
+
+            if (
+                farmHoldingDecimal !== null &&
+                (
+                    !Number.isInteger(farmHoldingDecimal) ||
+                    farmHoldingDecimal < 0 ||
+                    farmHoldingDecimal > 99
+                )
+            ) {
+                throwError(
+                    "Farm holding decimal must be an integer between 0 and 99."
+                );
+            }
+
+            values.push(farmHoldingDecimal);
+            updates.push(`farm_holding_decimal = $${values.length}`);
+        }
+
+        // 7. Validate and prepare farm holding unit
         if (suppliedFields.includes("farm_holding_unit")) {
             const farmHoldingUnit = String(
                 farmData.farm_holding_unit ?? ""
@@ -964,7 +1083,7 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
             updates.push(`farm_holding_unit = $${values.length}`);
         }
 
-        // 7. Validate and prepare pincode
+        // 8. Validate and prepare pincode
         if (suppliedFields.includes("pincode")) {
             const pincode = String(farmData.pincode ?? "").trim();
 
@@ -976,7 +1095,7 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
             updates.push(`pincode = $${values.length}`);
         }
 
-        // 8. Resolve final location IDs
+        // 9. Resolve final location IDs
         const locationFields = [
             "state_id",
             "district_id",
@@ -1010,7 +1129,7 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
                 );
             }
 
-            // 9. Validate active state
+            // 10. Validate active state
             const stateResult = await client.query(
                 `SELECT id
                  FROM public.state
@@ -1024,7 +1143,7 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
                 throwError("Invalid or inactive state.");
             }
 
-            // 10. Validate district belongs to selected state
+            // 11. Validate district belongs to selected state
             const districtResult = await client.query(
                 `SELECT id
                  FROM public.districts
@@ -1041,7 +1160,7 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
                 );
             }
 
-            // 11. Validate village belongs to selected district
+            // 12. Validate village belongs to selected district
             const villageResult = await client.query(
                 `SELECT id
                  FROM public.village
@@ -1068,13 +1187,13 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
             updates.push(`village_id = $${values.length}`);
         }
 
-        // 12. Update audit fields
+        // 13. Update audit fields
         values.push(userIdNumber);
         updates.push(`updated_by = $${values.length}`);
 
         updates.push("updated_at = CURRENT_TIMESTAMP");
 
-        // 13. Update farm
+        // 14. Update farm
         values.push(farmIdNumber);
         const farmIdPosition = values.length;
 
@@ -1092,6 +1211,7 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
                 user_id,
                 farm_name,
                 farm_holding,
+                farm_holding_decimal,
                 farm_holding_unit,
                 state_id,
                 district_id,
@@ -1132,6 +1252,7 @@ export const getFarmList = async (userId) => {
             f.farm_name,
 
             f.farm_holding,
+            f.farm_holding_decimal,
             f.farm_holding_unit,
 
             f.state_id,

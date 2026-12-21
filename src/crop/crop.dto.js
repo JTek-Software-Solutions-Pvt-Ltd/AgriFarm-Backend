@@ -1,4 +1,3 @@
-
 export const UserFarmingDetailsDTO = {
     type: "object",
     required: ["farm_id", "crop_id"],
@@ -58,12 +57,19 @@ export const UserFarmingDetailsDTO = {
             example: "Borewell"
         },
         farm_holding: {
-            type: "number",
-            format: "float",
+            type: "integer",
             minimum: 0,
             nullable: true,
-            example: 6.5,
-            description: "Area allocated to this crop"
+            example: 6,
+            description: "Whole-number area allocated to this crop"
+        },
+        farm_holding_decimal: {
+            type: "integer",
+            minimum: 0,
+            maximum: 99,
+            nullable: true,
+            example: 50,
+            description: "Fractional portion represented as an integer. For example, 50 represents 0.50"
         },
         agriculture_year: {
             type: "string",
@@ -139,11 +145,19 @@ export const UpdateFarmingCropDetailsDTO = {
             example: "Borewell"
         },
         farm_holding: {
-            type: "number",
-            format: "float",
+            type: "integer",
             minimum: 0,
             nullable: true,
-            example: 2.5
+            example: 2,
+            description: "Whole-number area allocated to this crop"
+        },
+        farm_holding_decimal: {
+            type: "integer",
+            minimum: 0,
+            maximum: 99,
+            nullable: true,
+            example: 50,
+            description: "Fractional portion represented as an integer. For example, 50 represents 0.50"
         },
         agriculture_year: {
             type: "string",
@@ -190,11 +204,18 @@ export const AddFarmDTO = {
             description: "Name of the farm"
         },
         farm_holding: {
-            type: "number",
+            type: "integer",
             minimum: 0,
             nullable: true,
             example: 5,
-            description: "Total land holding of this farm"
+            description: "Whole-number portion of the total farm holding"
+        },
+        farm_holding_decimal: {
+            type: "integer",
+            minimum: 0,
+            maximum: 99,
+            example: 50,
+            description: "Fractional portion represented as an integer. For example, 50 represents 0.50"
         },
         farm_holding_unit: {
             type: "string",
@@ -242,11 +263,19 @@ export const UpdateFarmDTO = {
             description: "Updated farm name"
         },
         farm_holding: {
-            type: "number",
+            type: "integer",
             minimum: 0,
             nullable: true,
             example: 5,
-            description: "Total land holding of this farm"
+            description: "Whole-number portion of the total farm holding"
+        },
+        farm_holding_decimal: {
+            type: "integer",
+            minimum: 0,
+            maximum: 99,
+            nullable: true,
+            example: 50,
+            description: "Fractional portion represented as an integer. For example, 50 represents 0.50"
         },
         farm_holding_unit: {
             type: "string",
