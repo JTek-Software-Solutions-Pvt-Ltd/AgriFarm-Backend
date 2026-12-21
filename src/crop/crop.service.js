@@ -692,36 +692,70 @@ export const deleteUserFarmingDetails = async (
         throwError("Valid farmingDetailsId is required.");
     }
 
-    const query = `
-        UPDATE public.user_farming_details
-        SET
-            farming_status = 2,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = $1
-          AND user_id = $2
-          AND farming_status = 1
-        RETURNING
-            id,
-            user_id,
-            farm_id,
-            crop_id,
-            farming_status,
-            updated_at
-    `;
+    const client = await pool.connect();
 
-    const result = await pool.query(query, [
-        detailsIdNumber,
-        userIdNumber
-    ]);
+    try {
+        await client.query("BEGIN");
 
-    if (result.rows.length === 0) {
-        throwError(
-            "Farming details not found or already deleted.",
-            404
+        // Soft-delete the user's farming details.
+        const farmingResult = await client.query(
+            `UPDATE public.user_farming_details
+             SET
+                farming_status = 2,
+                updated_at = CURRENT_TIMESTAMP
+             WHERE id = $1
+               AND user_id = $2
+               AND farming_status = 1
+             RETURNING
+                id,
+                user_id,
+                farm_id,
+                crop_id,
+                farming_status,
+                updated_at`,
+            [detailsIdNumber, userIdNumber]
         );
-    }
 
-    return result.rows[0];
+        if (farmingResult.rows.length === 0) {
+            throwError(
+                "Farming details not found or already deleted.",
+                404
+            );
+        }
+
+        const farmingDetails = farmingResult.rows[0];
+
+        // Soft-delete calendar tasks associated with this crop and farm.
+        const calendarTasksResult = await client.query(
+            `UPDATE public.calendar_task
+             SET
+                task_status = 2,
+                updated_at = CURRENT_TIMESTAMP
+             WHERE user_id = $1
+               AND farm_id = $2
+               AND crop_id = $3
+               AND task_status <> 2
+             RETURNING id`,
+            [
+                userIdNumber,
+                farmingDetails.farm_id,
+                farmingDetails.crop_id
+            ]
+        );
+
+        await client.query("COMMIT");
+
+        return {
+            ...farmingDetails,
+            calendar_tasks_deactivated: calendarTasksResult.rowCount
+        };
+
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
 };
 
 export const addFarm = async (userId, farmData = {}) => {
@@ -1356,14 +1390,26 @@ export const deleteFarm = async (userId, farmId) => {
             [farmIdNumber, userIdNumber]
         );
 
+        // Soft-delete all calendar tasks associated with this farm.
+        const calendarTasksResult = await client.query(
+            `UPDATE public.calendar_task
+             SET task_status = 2,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE farm_id = $1
+               AND user_id = $2
+               AND task_status <> 2
+             RETURNING id`,
+            [farmIdNumber, userIdNumber]
+        );
+
         await client.query("COMMIT");
 
         return {
             farm_id: farmIdNumber,
             farm_name: farmResult.rows[0].farm_name,
             farm_status: 0,
-            farming_details_deactivated:
-                farmingDetailsResult.rowCount
+            farming_details_deactivated: farmingDetailsResult.rowCount,
+            calendar_tasks_deactivated: calendarTasksResult.rowCount
         };
 
     } catch (error) {
