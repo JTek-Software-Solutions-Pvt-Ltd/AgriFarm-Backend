@@ -5,21 +5,15 @@ export const UserFarmingDetailsDTO = {
     properties: {
         farm_id: {
             type: "integer",
+            minimum: 1,
             example: 12,
             description: "Farm ID belonging to the authenticated user"
         },
         crop_id: {
             type: "integer",
+            minimum: 1,
             example: 1,
             description: "Crop ID"
-        },
-
-        // Crop-wise farming information
-        pincode: {
-            type: "string",
-            nullable: true,
-            example: "751001",
-            description: "Pincode of the crop cultivation location"
         },
         crop_variety: {
             type: "string",
@@ -66,12 +60,11 @@ export const UserFarmingDetailsDTO = {
         farm_holding: {
             type: "number",
             format: "float",
+            minimum: 0,
             nullable: true,
             example: 6.5,
             description: "Area allocated to this crop"
         },
-
-        // Agriculture year and crop classification
         agriculture_year: {
             type: "string",
             nullable: true,
@@ -83,8 +76,7 @@ export const UserFarmingDetailsDTO = {
             type: "string",
             nullable: true,
             enum: ["rabi", "kharif"],
-            example: "kharif",
-            description: "Agriculture season"
+            example: "kharif"
         },
         primary_crop: {
             type: "integer",
@@ -96,8 +88,7 @@ export const UserFarmingDetailsDTO = {
         crop_category: {
             type: "string",
             nullable: true,
-            example: "Food Grain",
-            description: "Category of the crop"
+            example: "Food Grain"
         }
     }
 };
@@ -105,11 +96,6 @@ export const UserFarmingDetailsDTO = {
 export const UpdateFarmingCropDetailsDTO = {
     type: "object",
     properties: {
-        pincode: {
-            type: "string",
-            nullable: true,
-            example: "500001"
-        },
         crop_variety: {
             type: "string",
             nullable: true,
@@ -155,39 +141,35 @@ export const UpdateFarmingCropDetailsDTO = {
         farm_holding: {
             type: "number",
             format: "float",
+            minimum: 0,
             nullable: true,
             example: 2.5
         },
-
-        // Agriculture year and crop classification
         agriculture_year: {
             type: "string",
             nullable: true,
             pattern: "^\\d{4}-\\d{2}$",
-            example: "2026-27",
-            description: "Agriculture year in YYYY-YY format"
+            example: "2026-27"
         },
         season: {
             type: "string",
             nullable: true,
             enum: ["rabi", "kharif"],
-            example: "kharif",
-            description: "Agriculture season"
+            example: "kharif"
         },
         primary_crop: {
             type: "integer",
             nullable: true,
             enum: [0, 1],
-            example: 1,
-            description: "1 = Primary crop, 0 = Non-primary crop"
+            example: 1
         },
         crop_category: {
             type: "string",
             nullable: true,
-            example: "Food Grain",
-            description: "Category of the crop"
+            example: "Food Grain"
         }
-    }
+    },
+    minProperties: 1
 };
 
 export const AddFarmDTO = {
@@ -196,42 +178,55 @@ export const AddFarmDTO = {
         "farm_name",
         "state_id",
         "district_id",
-        "village_id"
+        "village_id",
+        "pincode"
     ],
     properties: {
         farm_name: {
             type: "string",
+            minLength: 1,
             maxLength: 150,
             example: "My Paddy Farm",
             description: "Name of the farm"
         },
         farm_holding: {
             type: "number",
+            minimum: 0,
             nullable: true,
             example: 5,
-            description: "Total land holding of this farm."
+            description: "Total land holding of this farm"
         },
         farm_holding_unit: {
             type: "string",
             enum: ["Acre", "Guntha"],
             default: "Acre",
-            example: "Acre",
-            description: "Measurement unit for farm holding."
+            example: "Acre"
         },
         state_id: {
             type: "integer",
+            minimum: 1,
             example: 55,
             description: "State ID of the farm"
         },
         district_id: {
             type: "integer",
+            minimum: 1,
             example: 460,
             description: "District ID of the farm"
         },
         village_id: {
             type: "integer",
+            minimum: 1,
             example: 16121,
             description: "Village ID of the farm"
+        },
+        pincode: {
+            type: "string",
+            pattern: "^[1-9][0-9]{5}$",
+            minLength: 6,
+            maxLength: 6,
+            example: "751001",
+            description: "Six-digit Indian PIN code of the farm location"
         }
     }
 };
@@ -241,45 +236,45 @@ export const UpdateFarmDTO = {
     properties: {
         farm_name: {
             type: "string",
+            minLength: 1,
             maxLength: 150,
             example: "My Paddy Farm",
             description: "Updated farm name"
         },
-
         farm_holding: {
             type: "number",
-            nullable: true,
             minimum: 0,
+            nullable: true,
             example: 5,
             description: "Total land holding of this farm"
         },
-
         farm_holding_unit: {
             type: "string",
             enum: ["Acre", "Guntha"],
-            example: "Acre",
-            description: "Measurement unit for farm holding"
+            example: "Acre"
         },
-
         state_id: {
             type: "integer",
             minimum: 1,
-            example: 55,
-            description: "State ID of the farm"
+            example: 55
         },
-
         district_id: {
             type: "integer",
             minimum: 1,
-            example: 460,
-            description: "District ID of the farm"
+            example: 460
         },
-
         village_id: {
             type: "integer",
             minimum: 1,
-            example: 16121,
-            description: "Village ID of the farm"
+            example: 16121
+        },
+        pincode: {
+            type: "string",
+            pattern: "^[1-9][0-9]{5}$",
+            minLength: 6,
+            maxLength: 6,
+            example: "751001",
+            description: "Six-digit Indian PIN code of the farm location"
         }
     },
     minProperties: 1

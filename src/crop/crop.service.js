@@ -71,7 +71,6 @@ export const updateCrop = async (cropId, cropData) => {
 
 export const saveUserFarmingDetails = async (userId, input = {}) => {
     const allowedFields = [
-        "pincode",
         "crop_variety",
         "cultivation_start_date",
         "expected_harvest_date",
@@ -140,13 +139,6 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         throwError(
             "Invalid farm_id. Farm not found or does not belong to this user."
         );
-    }
-
-    // Validate pincode
-    if (input.pincode !== undefined && input.pincode !== null) {
-        if (!/^[1-9][0-9]{5}$/.test(String(input.pincode).trim())) {
-            throwError("Valid 6-digit pincode is required.");
-        }
     }
 
     // Validate crop-specific farm holding
@@ -243,10 +235,6 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
                 return Number(value);
             }
 
-            if (field === "pincode") {
-                return String(value).trim();
-            }
-
             if (field === "farm_holding") {
                 return Number(value);
             }
@@ -301,7 +289,6 @@ export const updateUserFarmingDetails = async (
     input = {}
 ) => {
     const allowedFields = [
-        "pincode",
         "crop_variety",
         "cultivation_start_date",
         "expected_harvest_date",
@@ -367,13 +354,6 @@ export const updateUserFarmingDetails = async (
             "Farming details not found or farm is inactive.",
             404
         );
-    }
-
-    // Validate pincode
-    if (input.pincode !== undefined && input.pincode !== null) {
-        if (!/^[1-9][0-9]{5}$/.test(String(input.pincode).trim())) {
-            throwError("Valid 6-digit pincode is required.");
-        }
     }
 
     // Validate farm holding
@@ -456,10 +436,6 @@ export const updateUserFarmingDetails = async (
             value = Number(value);
         }
 
-        if (field === "pincode" && value !== null) {
-            value = String(value).trim();
-        }
-
         if (field === "farm_holding" && value !== null) {
             value = Number(value);
         }
@@ -507,6 +483,15 @@ export const updateUserFarmingDetails = async (
 };
 
 export const getUserFarmingDetails = async (userId) => {
+
+    const userIdNumber = Number(userId);
+
+    if (!Number.isInteger(userIdNumber) || userIdNumber <= 0) {
+        const error = new Error("Unauthorized user.");
+        error.statusCode = 401;
+        throw error;
+    }
+
     const query = `
         SELECT
             ufd.id AS farming_details_id,
@@ -520,7 +505,7 @@ export const getUserFarmingDetails = async (userId) => {
             ufd.crop_id,
             c.name AS crop_name,
 
-            -- Location details now come from farm table
+            -- Location details from farm table
             f.state_id,
             s.name AS state,
 
@@ -530,8 +515,9 @@ export const getUserFarmingDetails = async (userId) => {
             f.village_id,
             v.name AS village,
 
-            ufd.pincode,
+            f.pincode,
 
+            -- Crop-wise holding
             ufd.farm_holding AS crop_farm_holding,
 
             ufd.crop_variety,
@@ -573,7 +559,7 @@ export const getUserFarmingDetails = async (userId) => {
         ORDER BY ufd.id ASC
     `;
 
-    const result = await pool.query(query, [userId]);
+    const result = await pool.query(query, [userIdNumber]);
 
     return {
         farming_details: result.rows.map(row => ({
@@ -596,8 +582,10 @@ export const getUserFarmingDetails = async (userId) => {
             village_id: row.village_id,
             village: row.village,
 
+            // Pincode now comes from farm table
             pincode: row.pincode,
 
+            // Crop-wise farm holding
             farm_holding: row.crop_farm_holding,
 
             crop_variety: row.crop_variety,
@@ -670,7 +658,6 @@ export const deleteUserFarmingDetails = async (
     return result.rows[0];
 };
 
-
 export const addFarm = async (userId, farmData = {}) => {
     const farmName = String(farmData.farm_name ?? "").trim();
 
@@ -688,6 +675,8 @@ export const addFarm = async (userId, farmData = {}) => {
     const stateId = Number(farmData.state_id);
     const districtId = Number(farmData.district_id);
     const villageId = Number(farmData.village_id);
+
+    const pincode = String(farmData.pincode ?? "").trim();
 
     const throwError = (message, statusCode = 400) => {
         const error = new Error(message);
@@ -733,7 +722,12 @@ export const addFarm = async (userId, farmData = {}) => {
         );
     }
 
-    // 5. Validate user
+    // 5. Validate pincode
+    if (!/^[1-9][0-9]{5}$/.test(pincode)) {
+        throwError("A valid 6-digit Indian pincode is required.");
+    }
+
+    // 6. Validate user
     const userResult = await pool.query(
         `SELECT id
          FROM public.users
@@ -746,7 +740,7 @@ export const addFarm = async (userId, farmData = {}) => {
         throwError("User not found.", 404);
     }
 
-    // 6. Validate active state
+    // 7. Validate active state
     const stateResult = await pool.query(
         `SELECT id
          FROM public.state
@@ -760,7 +754,7 @@ export const addFarm = async (userId, farmData = {}) => {
         throwError("Invalid or inactive state.");
     }
 
-    // 7. Validate district belongs to selected state
+    // 8. Validate district belongs to selected state
     const districtResult = await pool.query(
         `SELECT id
          FROM public.districts
@@ -777,7 +771,7 @@ export const addFarm = async (userId, farmData = {}) => {
         );
     }
 
-    // 8. Validate village belongs to selected district
+    // 9. Validate village belongs to selected district
     const villageResult = await pool.query(
         `SELECT id
          FROM public.village
@@ -794,7 +788,7 @@ export const addFarm = async (userId, farmData = {}) => {
         );
     }
 
-    // 9. Insert farm with location details
+    // 10. Insert farm with location and pincode
     const result = await pool.query(
         `INSERT INTO public.farm (
             user_id,
@@ -804,6 +798,7 @@ export const addFarm = async (userId, farmData = {}) => {
             state_id,
             district_id,
             village_id,
+            pincode,
             farm_status,
             created_by,
             updated_by,
@@ -811,7 +806,7 @@ export const addFarm = async (userId, farmData = {}) => {
             updated_at
         )
         VALUES (
-            $1, $2, $3, $4, $5, $6, $7,
+            $1, $2, $3, $4, $5, $6, $7, $8,
             1, $1, $1,
             CURRENT_TIMESTAMP,
             CURRENT_TIMESTAMP
@@ -825,6 +820,7 @@ export const addFarm = async (userId, farmData = {}) => {
             state_id,
             district_id,
             village_id,
+            pincode,
             farm_status,
             created_by,
             updated_by,
@@ -837,7 +833,8 @@ export const addFarm = async (userId, farmData = {}) => {
             farmHoldingUnit,
             stateId,
             districtId,
-            villageId
+            villageId,
+            pincode
         ]
     );
 
@@ -870,7 +867,8 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
         "farm_holding_unit",
         "state_id",
         "district_id",
-        "village_id"
+        "village_id",
+        "pincode"
     ];
 
     const suppliedFields = allowedFields.filter(
@@ -966,7 +964,19 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
             updates.push(`farm_holding_unit = $${values.length}`);
         }
 
-        // 7. Resolve final location IDs
+        // 7. Validate and prepare pincode
+        if (suppliedFields.includes("pincode")) {
+            const pincode = String(farmData.pincode ?? "").trim();
+
+            if (!/^[1-9][0-9]{5}$/.test(pincode)) {
+                throwError("A valid 6-digit Indian pincode is required.");
+            }
+
+            values.push(pincode);
+            updates.push(`pincode = $${values.length}`);
+        }
+
+        // 8. Resolve final location IDs
         const locationFields = [
             "state_id",
             "district_id",
@@ -990,7 +1000,6 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
                 ? Number(farmData.village_id)
                 : existingFarm.village_id;
 
-            // All three IDs must be valid for a location update
             if (
                 !Number.isInteger(stateId) || stateId <= 0 ||
                 !Number.isInteger(districtId) || districtId <= 0 ||
@@ -1001,7 +1010,7 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
                 );
             }
 
-            // 8. Validate active state
+            // 9. Validate active state
             const stateResult = await client.query(
                 `SELECT id
                  FROM public.state
@@ -1015,7 +1024,7 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
                 throwError("Invalid or inactive state.");
             }
 
-            // 9. Validate district belongs to selected state
+            // 10. Validate district belongs to selected state
             const districtResult = await client.query(
                 `SELECT id
                  FROM public.districts
@@ -1032,7 +1041,7 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
                 );
             }
 
-            // 10. Validate village belongs to selected district
+            // 11. Validate village belongs to selected district
             const villageResult = await client.query(
                 `SELECT id
                  FROM public.village
@@ -1049,7 +1058,6 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
                 );
             }
 
-            // Add location fields to update
             values.push(stateId);
             updates.push(`state_id = $${values.length}`);
 
@@ -1060,13 +1068,13 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
             updates.push(`village_id = $${values.length}`);
         }
 
-        // 11. Update audit fields
+        // 12. Update audit fields
         values.push(userIdNumber);
         updates.push(`updated_by = $${values.length}`);
 
         updates.push("updated_at = CURRENT_TIMESTAMP");
 
-        // 12. Update farm
+        // 13. Update farm
         values.push(farmIdNumber);
         const farmIdPosition = values.length;
 
@@ -1088,6 +1096,7 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
                 state_id,
                 district_id,
                 village_id,
+                pincode,
                 farm_status,
                 created_by,
                 updated_by,
@@ -1133,6 +1142,8 @@ export const getFarmList = async (userId) => {
 
             f.village_id,
             v.name AS village,
+
+            f.pincode,
 
             f.farm_status,
             f.created_at,
