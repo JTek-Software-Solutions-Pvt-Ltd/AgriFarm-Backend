@@ -1,3 +1,4 @@
+
 export const UserFarmingDetailsDTO = {
     type: "object",
     required: ["farm_id", "crop_id"],
@@ -13,33 +14,13 @@ export const UserFarmingDetailsDTO = {
             description: "Crop ID"
         },
 
-        // Crop-wise location
-        state_id: {
-            type: "integer",
-            nullable: true,
-            example: 54,
-            description: "State ID where this crop is cultivated"
-        },
-        district_id: {
-            type: "integer",
-            nullable: true,
-            example: 133,
-            description: "District ID where this crop is cultivated"
-        },
-        village_id: {
-            type: "integer",
-            nullable: true,
-            example: 1001,
-            description: "Village ID where this crop is cultivated"
-        },
+        // Crop-wise farming information
         pincode: {
             type: "string",
             nullable: true,
             example: "751001",
             description: "Pincode of the crop cultivation location"
         },
-
-        // Crop-wise farming information
         crop_variety: {
             type: "string",
             nullable: true,
@@ -120,24 +101,10 @@ export const UserFarmingDetailsDTO = {
         }
     }
 };
+
 export const UpdateFarmingCropDetailsDTO = {
     type: "object",
     properties: {
-        state_id: {
-            type: "integer",
-            nullable: true,
-            example: 55
-        },
-        district_id: {
-            type: "integer",
-            nullable: true,
-            example: 634
-        },
-        village_id: {
-            type: "integer",
-            nullable: true,
-            example: 1001
-        },
         pincode: {
             type: "string",
             nullable: true,
@@ -225,7 +192,12 @@ export const UpdateFarmingCropDetailsDTO = {
 
 export const AddFarmDTO = {
     type: "object",
-    required: ["farm_name"],
+    required: [
+        "farm_name",
+        "state_id",
+        "district_id",
+        "village_id"
+    ],
     properties: {
         farm_name: {
             type: "string",
@@ -245,34 +217,72 @@ export const AddFarmDTO = {
             default: "Acre",
             example: "Acre",
             description: "Measurement unit for farm holding."
+        },
+        state_id: {
+            type: "integer",
+            example: 55,
+            description: "State ID of the farm"
+        },
+        district_id: {
+            type: "integer",
+            example: 460,
+            description: "District ID of the farm"
+        },
+        village_id: {
+            type: "integer",
+            example: 16121,
+            description: "Village ID of the farm"
         }
     }
 };
 
 export const UpdateFarmDTO = {
     type: "object",
-    required: ["farm_name"],
     properties: {
         farm_name: {
             type: "string",
             maxLength: 150,
             example: "My Paddy Farm",
-            description: "Name of the farm"
+            description: "Updated farm name"
         },
+
         farm_holding: {
             type: "number",
             nullable: true,
+            minimum: 0,
             example: 5,
-            description: "Total land holding of this farm."
+            description: "Total land holding of this farm"
         },
+
         farm_holding_unit: {
             type: "string",
             enum: ["Acre", "Guntha"],
-            default: "Acre",
             example: "Acre",
-            description: "Measurement unit for farm holding."
+            description: "Measurement unit for farm holding"
+        },
+
+        state_id: {
+            type: "integer",
+            minimum: 1,
+            example: 55,
+            description: "State ID of the farm"
+        },
+
+        district_id: {
+            type: "integer",
+            minimum: 1,
+            example: 460,
+            description: "District ID of the farm"
+        },
+
+        village_id: {
+            type: "integer",
+            minimum: 1,
+            example: 16121,
+            description: "Village ID of the farm"
         }
-    }
+    },
+    minProperties: 1
 };
 
 export const cropSchemas = {

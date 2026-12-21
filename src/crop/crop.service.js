@@ -71,9 +71,6 @@ export const updateCrop = async (cropId, cropData) => {
 
 export const saveUserFarmingDetails = async (userId, input = {}) => {
     const allowedFields = [
-        "state_id",
-        "district_id",
-        "village_id",
         "pincode",
         "crop_variety",
         "cultivation_start_date",
@@ -128,7 +125,7 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         throwError("User not found.", 404);
     }
 
-    // Check whether the farm belongs to this user and is active
+    // Check whether farm belongs to this user and is active
     const farmResult = await pool.query(
         `SELECT id
          FROM public.farm
@@ -143,93 +140,6 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         throwError(
             "Invalid farm_id. Farm not found or does not belong to this user."
         );
-    }
-
-    // Validate location IDs
-    const stateId = input.state_id;
-    const districtId = input.district_id;
-    const villageId = input.village_id;
-
-    const validateId = (value, field) => {
-        if (
-            value !== undefined &&
-            value !== null &&
-            (!Number.isInteger(Number(value)) || Number(value) <= 0)
-        ) {
-            throwError(`Valid ${field} is required.`);
-        }
-    };
-
-    validateId(stateId, "state_id");
-    validateId(districtId, "district_id");
-    validateId(villageId, "village_id");
-
-    // Validate state when supplied
-    if (stateId !== undefined && stateId !== null) {
-        const stateResult = await pool.query(
-            `SELECT id
-             FROM public.state
-             WHERE id = $1
-               AND state_status = 1
-             LIMIT 1`,
-            [Number(stateId)]
-        );
-
-        if (stateResult.rows.length === 0) {
-            throwError("Invalid state_id.");
-        }
-    }
-
-    // Validate district and its state relationship
-    if (districtId !== undefined && districtId !== null) {
-        const districtResult = await pool.query(
-            `SELECT id, state_id
-             FROM public.districts
-             WHERE id = $1
-               AND districts_status = 1
-             LIMIT 1`,
-            [Number(districtId)]
-        );
-
-        if (districtResult.rows.length === 0) {
-            throwError("Invalid district_id.");
-        }
-
-        if (
-            stateId !== undefined &&
-            stateId !== null &&
-            Number(districtResult.rows[0].state_id) !== Number(stateId)
-        ) {
-            throwError(
-                "The selected district does not belong to the selected state."
-            );
-        }
-    }
-
-    // Validate village and its district relationship
-    if (villageId !== undefined && villageId !== null) {
-        const villageResult = await pool.query(
-            `SELECT id, district_id
-             FROM public.village
-             WHERE id = $1
-               AND village_status = 1
-             LIMIT 1`,
-            [Number(villageId)]
-        );
-
-        if (villageResult.rows.length === 0) {
-            throwError("Invalid village_id.");
-        }
-
-        if (
-            districtId !== undefined &&
-            districtId !== null &&
-            Number(villageResult.rows[0].district_id) !== Number(districtId)
-        ) {
-            throwError(
-                "The selected village does not belong to the selected district."
-            );
-        }
     }
 
     // Validate pincode
@@ -329,10 +239,7 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
                 return null;
             }
 
-            if (
-                ["state_id", "district_id", "village_id", "primary_crop"]
-                    .includes(field)
-            ) {
+            if (field === "primary_crop") {
                 return Number(value);
             }
 
@@ -394,9 +301,6 @@ export const updateUserFarmingDetails = async (
     input = {}
 ) => {
     const allowedFields = [
-        "state_id",
-        "district_id",
-        "village_id",
         "pincode",
         "crop_variety",
         "cultivation_start_date",
@@ -422,14 +326,17 @@ export const updateUserFarmingDetails = async (
         throw error;
     };
 
+    // Validate authenticated user
     if (!Number.isInteger(userIdNumber) || userIdNumber <= 0) {
         throwError("Unauthorized user.", 401);
     }
 
+    // Validate farming details ID
     if (!Number.isInteger(detailsIdNumber) || detailsIdNumber <= 0) {
         throwError("Valid farmingDetailsId is required.");
     }
 
+    // Identify supplied fields
     const suppliedFields = allowedFields.filter(
         field =>
             Object.prototype.hasOwnProperty.call(input, field) &&
@@ -437,7 +344,7 @@ export const updateUserFarmingDetails = async (
     );
 
     if (suppliedFields.length === 0) {
-        throwError("At least one field is required to update.");
+        throwError("At least one valid field is required to update.");
     }
 
     // Verify farming details ownership and active farm
@@ -450,90 +357,16 @@ export const updateUserFarmingDetails = async (
             AND f.farm_status = 1
          WHERE ufd.id = $1
            AND ufd.user_id = $2
+           AND ufd.farming_status = 1
          LIMIT 1`,
         [detailsIdNumber, userIdNumber]
     );
 
     if (existingResult.rows.length === 0) {
-        throwError("Farming details not found or farm is inactive.", 404);
-    }
-
-    const validateId = (value, field) => {
-        if (
-            value !== null &&
-            (!Number.isInteger(Number(value)) || Number(value) <= 0)
-        ) {
-            throwError(`Valid ${field} is required.`);
-        }
-    };
-
-    const stateId = input.state_id;
-    const districtId = input.district_id;
-    const villageId = input.village_id;
-
-    // Validate state
-    if (stateId !== undefined && stateId !== null) {
-        validateId(stateId, "state_id");
-
-        const result = await pool.query(
-            `SELECT id FROM public.state
-             WHERE id = $1 AND state_status = 1`,
-            [Number(stateId)]
+        throwError(
+            "Farming details not found or farm is inactive.",
+            404
         );
-
-        if (result.rows.length === 0) {
-            throwError("Invalid state_id.");
-        }
-    }
-
-    // Validate district
-    if (districtId !== undefined && districtId !== null) {
-        validateId(districtId, "district_id");
-
-        const result = await pool.query(
-            `SELECT id, state_id FROM public.districts
-             WHERE id = $1 AND districts_status = 1`,
-            [Number(districtId)]
-        );
-
-        if (result.rows.length === 0) {
-            throwError("Invalid district_id.");
-        }
-
-        if (
-            stateId !== undefined &&
-            stateId !== null &&
-            Number(result.rows[0].state_id) !== Number(stateId)
-        ) {
-            throwError(
-                "The selected district does not belong to the selected state."
-            );
-        }
-    }
-
-    // Validate village
-    if (villageId !== undefined && villageId !== null) {
-        validateId(villageId, "village_id");
-
-        const result = await pool.query(
-            `SELECT id, district_id FROM public.village
-             WHERE id = $1 AND village_status = 1`,
-            [Number(villageId)]
-        );
-
-        if (result.rows.length === 0) {
-            throwError("Invalid village_id.");
-        }
-
-        if (
-            districtId !== undefined &&
-            districtId !== null &&
-            Number(result.rows[0].district_id) !== Number(districtId)
-        ) {
-            throwError(
-                "The selected village does not belong to the selected district."
-            );
-        }
     }
 
     // Validate pincode
@@ -604,8 +437,11 @@ export const updateUserFarmingDetails = async (
         input.crop_category !== undefined &&
         input.crop_category !== null
     ) {
-        if (!String(input.crop_category).trim()) {
-            throwError("crop_category cannot be empty.");
+        if (
+            typeof input.crop_category !== "string" ||
+            !input.crop_category.trim()
+        ) {
+            throwError("Valid crop_category is required.");
         }
     }
 
@@ -616,10 +452,7 @@ export const updateUserFarmingDetails = async (
     suppliedFields.forEach(field => {
         let value = input[field];
 
-        if (
-            ["state_id", "district_id", "village_id", "primary_crop"].includes(field) &&
-            value !== null
-        ) {
+        if (field === "primary_crop" && value !== null) {
             value = Number(value);
         }
 
@@ -660,6 +493,7 @@ export const updateUserFarmingDetails = async (
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ${detailsIdParam}
           AND user_id = ${userIdParam}
+          AND farming_status = 1
         RETURNING *
     `;
 
@@ -686,13 +520,14 @@ export const getUserFarmingDetails = async (userId) => {
             ufd.crop_id,
             c.name AS crop_name,
 
-            ufd.state_id,
+            -- Location details now come from farm table
+            f.state_id,
             s.name AS state,
 
-            ufd.district_id,
+            f.district_id,
             d.name AS district,
 
-            ufd.village_id,
+            f.village_id,
             v.name AS village,
 
             ufd.pincode,
@@ -708,7 +543,6 @@ export const getUserFarmingDetails = async (userId) => {
             ufd.sowing_method,
             ufd.water_source,
 
-            -- New agriculture and crop classification fields
             ufd.agriculture_year,
             ufd.season,
             ufd.primary_crop,
@@ -716,21 +550,22 @@ export const getUserFarmingDetails = async (userId) => {
 
         FROM public.user_farming_details ufd
 
-        LEFT JOIN public.farm f
+        INNER JOIN public.farm f
             ON f.id = ufd.farm_id
            AND f.user_id = ufd.user_id
+           AND f.farm_status = 1
 
         LEFT JOIN public.crop c
             ON c.id = ufd.crop_id
 
         LEFT JOIN public.state s
-            ON s.id = ufd.state_id
+            ON s.id = f.state_id
 
         LEFT JOIN public.districts d
-            ON d.id = ufd.district_id
+            ON d.id = f.district_id
 
         LEFT JOIN public.village v
-            ON v.id = ufd.village_id
+            ON v.id = f.village_id
 
         WHERE ufd.user_id = $1
           AND ufd.farming_status = 1
@@ -774,7 +609,6 @@ export const getUserFarmingDetails = async (userId) => {
             sowing_method: row.sowing_method,
             water_source: row.water_source,
 
-            // New fields
             agriculture_year: row.agriculture_year,
             season: row.season,
             primary_crop: row.primary_crop,
@@ -836,6 +670,7 @@ export const deleteUserFarmingDetails = async (
     return result.rows[0];
 };
 
+
 export const addFarm = async (userId, farmData = {}) => {
     const farmName = String(farmData.farm_name ?? "").trim();
 
@@ -850,17 +685,23 @@ export const addFarm = async (userId, farmData = {}) => {
         farmData.farm_holding_unit ?? "Acre"
     ).trim();
 
+    const stateId = Number(farmData.state_id);
+    const districtId = Number(farmData.district_id);
+    const villageId = Number(farmData.village_id);
+
+    const throwError = (message, statusCode = 400) => {
+        const error = new Error(message);
+        error.statusCode = statusCode;
+        throw error;
+    };
+
     // 1. Validate farm name
     if (!farmName) {
-        const error = new Error("Farm name is required.");
-        error.statusCode = 400;
-        throw error;
+        throwError("Farm name is required.");
     }
 
     if (farmName.length > 150) {
-        const error = new Error("Farm name cannot exceed 150 characters.");
-        error.statusCode = 400;
-        throw error;
+        throwError("Farm name cannot exceed 150 characters.");
     }
 
     // 2. Validate farm holding
@@ -868,44 +709,101 @@ export const addFarm = async (userId, farmData = {}) => {
         farmHolding !== null &&
         (!Number.isFinite(farmHolding) || farmHolding < 0)
     ) {
-        const error = new Error(
+        throwError(
             "Farm holding must be a valid non-negative number."
         );
-        error.statusCode = 400;
-        throw error;
     }
 
     // 3. Validate measurement unit
     if (!["Acre", "Guntha"].includes(farmHoldingUnit)) {
-        const error = new Error(
-            "Farm holding unit must be Acre or Guntha."
-        );
-        error.statusCode = 400;
-        throw error;
+        throwError("Farm holding unit must be Acre or Guntha.");
     }
 
-    // 4. Validate user
+    // 4. Validate location IDs
+    if (
+        !Number.isInteger(stateId) ||
+        !Number.isInteger(districtId) ||
+        !Number.isInteger(villageId) ||
+        stateId <= 0 ||
+        districtId <= 0 ||
+        villageId <= 0
+    ) {
+        throwError(
+            "Valid state_id, district_id and village_id are required."
+        );
+    }
+
+    // 5. Validate user
     const userResult = await pool.query(
         `SELECT id
-         FROM users
+         FROM public.users
          WHERE id = $1
          LIMIT 1`,
         [userId]
     );
 
     if (userResult.rows.length === 0) {
-        const error = new Error("User not found.");
-        error.statusCode = 404;
-        throw error;
+        throwError("User not found.", 404);
     }
 
-    // 5. Insert farm
+    // 6. Validate active state
+    const stateResult = await pool.query(
+        `SELECT id
+         FROM public.state
+         WHERE id = $1
+           AND state_status = 1
+         LIMIT 1`,
+        [stateId]
+    );
+
+    if (stateResult.rows.length === 0) {
+        throwError("Invalid or inactive state.");
+    }
+
+    // 7. Validate district belongs to selected state
+    const districtResult = await pool.query(
+        `SELECT id
+         FROM public.districts
+         WHERE id = $1
+           AND state_id = $2
+           AND districts_status = 1
+         LIMIT 1`,
+        [districtId, stateId]
+    );
+
+    if (districtResult.rows.length === 0) {
+        throwError(
+            "Invalid or inactive district for the selected state."
+        );
+    }
+
+    // 8. Validate village belongs to selected district
+    const villageResult = await pool.query(
+        `SELECT id
+         FROM public.village
+         WHERE id = $1
+           AND district_id = $2
+           AND village_status = 1
+         LIMIT 1`,
+        [villageId, districtId]
+    );
+
+    if (villageResult.rows.length === 0) {
+        throwError(
+            "Invalid or inactive village for the selected district."
+        );
+    }
+
+    // 9. Insert farm with location details
     const result = await pool.query(
         `INSERT INTO public.farm (
             user_id,
             farm_name,
             farm_holding,
             farm_holding_unit,
+            state_id,
+            district_id,
+            village_id,
             farm_status,
             created_by,
             updated_by,
@@ -913,7 +811,8 @@ export const addFarm = async (userId, farmData = {}) => {
             updated_at
         )
         VALUES (
-            $1, $2, $3, $4, 1, $1, $1,
+            $1, $2, $3, $4, $5, $6, $7,
+            1, $1, $1,
             CURRENT_TIMESTAMP,
             CURRENT_TIMESTAMP
         )
@@ -923,6 +822,9 @@ export const addFarm = async (userId, farmData = {}) => {
             farm_name,
             farm_holding,
             farm_holding_unit,
+            state_id,
+            district_id,
+            village_id,
             farm_status,
             created_by,
             updated_by,
@@ -932,7 +834,10 @@ export const addFarm = async (userId, farmData = {}) => {
             userId,
             farmName,
             farmHolding,
-            farmHoldingUnit
+            farmHoldingUnit,
+            stateId,
+            districtId,
+            villageId
         ]
     );
 
@@ -958,11 +863,14 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
         throwError("Valid farmId is required.");
     }
 
-    // 2. Allow only these fields to be updated
+    // 2. Allowed update fields
     const allowedFields = [
         "farm_name",
         "farm_holding",
-        "farm_holding_unit"
+        "farm_holding_unit",
+        "state_id",
+        "district_id",
+        "village_id"
     ];
 
     const suppliedFields = allowedFields.filter(
@@ -975,101 +883,235 @@ export const updateFarm = async (userId, farmId, farmData = {}) => {
         throwError("At least one field is required to update the farm.");
     }
 
-    const updates = [];
-    const values = [];
+    const client = await pool.connect();
 
-    // 3. Validate and prepare farm name
-    if (suppliedFields.includes("farm_name")) {
-        const farmName = String(farmData.farm_name ?? "").trim();
+    try {
+        await client.query("BEGIN");
 
-        if (!farmName) {
-            throwError("Farm name is required.");
-        }
+        // 3. Fetch and lock the authenticated user's active farm
+        const farmResult = await client.query(
+            `SELECT
+                id,
+                state_id,
+                district_id,
+                village_id
+             FROM public.farm
+             WHERE id = $1
+               AND user_id = $2
+               AND farm_status = 1
+             FOR UPDATE`,
+            [farmIdNumber, userIdNumber]
+        );
 
-        if (farmName.length > 150) {
-            throwError("Farm name cannot exceed 150 characters.");
-        }
-
-        values.push(farmName);
-        updates.push(`farm_name = $${values.length}`);
-    }
-
-    // 4. Validate and prepare farm holding
-    if (suppliedFields.includes("farm_holding")) {
-        const farmHolding =
-            farmData.farm_holding === null || farmData.farm_holding === ""
-                ? null
-                : Number(farmData.farm_holding);
-
-        if (
-            farmHolding !== null &&
-            (!Number.isFinite(farmHolding) || farmHolding < 0)
-        ) {
+        if (farmResult.rows.length === 0) {
             throwError(
-                "Farm holding must be a valid non-negative number."
+                "Farm not found, inactive, or does not belong to this user.",
+                404
             );
         }
 
-        values.push(farmHolding);
-        updates.push(`farm_holding = $${values.length}`);
-    }
+        const existingFarm = farmResult.rows[0];
 
-    // 5. Validate and prepare farm holding unit
-    if (suppliedFields.includes("farm_holding_unit")) {
-        const farmHoldingUnit = String(
-            farmData.farm_holding_unit ?? ""
-        ).trim();
+        const updates = [];
+        const values = [];
 
-        if (!["Acre", "Guntha"].includes(farmHoldingUnit)) {
-            throwError("Farm holding unit must be Acre or Guntha.");
+        // 4. Validate and prepare farm name
+        if (suppliedFields.includes("farm_name")) {
+            const farmName = String(farmData.farm_name ?? "").trim();
+
+            if (!farmName) {
+                throwError("Farm name is required.");
+            }
+
+            if (farmName.length > 150) {
+                throwError("Farm name cannot exceed 150 characters.");
+            }
+
+            values.push(farmName);
+            updates.push(`farm_name = $${values.length}`);
         }
 
-        values.push(farmHoldingUnit);
-        updates.push(`farm_holding_unit = $${values.length}`);
-    }
+        // 5. Validate and prepare farm holding
+        if (suppliedFields.includes("farm_holding")) {
+            const farmHolding =
+                farmData.farm_holding === null ||
+                farmData.farm_holding === ""
+                    ? null
+                    : Number(farmData.farm_holding);
 
-    // 6. Update audit fields
-    values.push(userIdNumber);
-    updates.push(`updated_by = $${values.length}`);
+            if (
+                farmHolding !== null &&
+                (!Number.isFinite(farmHolding) || farmHolding < 0)
+            ) {
+                throwError(
+                    "Farm holding must be a valid non-negative number."
+                );
+            }
 
-    updates.push("updated_at = CURRENT_TIMESTAMP");
+            values.push(farmHolding);
+            updates.push(`farm_holding = $${values.length}`);
+        }
 
-    // 7. Update only the authenticated user's active farm
-    values.push(farmIdNumber);
-    const farmIdPosition = values.length;
+        // 6. Validate and prepare farm holding unit
+        if (suppliedFields.includes("farm_holding_unit")) {
+            const farmHoldingUnit = String(
+                farmData.farm_holding_unit ?? ""
+            ).trim();
 
-    values.push(userIdNumber);
-    const userIdPosition = values.length;
+            if (!["Acre", "Guntha"].includes(farmHoldingUnit)) {
+                throwError("Farm holding unit must be Acre or Guntha.");
+            }
 
-    const query = `
-        UPDATE public.farm
-        SET ${updates.join(", ")}
-        WHERE id = $${farmIdPosition}
-          AND user_id = $${userIdPosition}
-          AND farm_status = 1
-        RETURNING
-            id,
-            user_id,
-            farm_name,
-            farm_holding,
-            farm_holding_unit,
-            farm_status,
-            created_by,
-            updated_by,
-            created_at,
-            updated_at
-    `;
+            values.push(farmHoldingUnit);
+            updates.push(`farm_holding_unit = $${values.length}`);
+        }
 
-    const result = await pool.query(query, values);
+        // 7. Resolve final location IDs
+        const locationFields = [
+            "state_id",
+            "district_id",
+            "village_id"
+        ];
 
-    if (result.rows.length === 0) {
-        throwError(
-            "Farm not found, inactive, or does not belong to this user.",
-            404
+        const locationChanged = locationFields.some(
+            field => suppliedFields.includes(field)
         );
-    }
 
-    return result.rows[0];
+        if (locationChanged) {
+            const stateId = suppliedFields.includes("state_id")
+                ? Number(farmData.state_id)
+                : existingFarm.state_id;
+
+            const districtId = suppliedFields.includes("district_id")
+                ? Number(farmData.district_id)
+                : existingFarm.district_id;
+
+            const villageId = suppliedFields.includes("village_id")
+                ? Number(farmData.village_id)
+                : existingFarm.village_id;
+
+            // All three IDs must be valid for a location update
+            if (
+                !Number.isInteger(stateId) || stateId <= 0 ||
+                !Number.isInteger(districtId) || districtId <= 0 ||
+                !Number.isInteger(villageId) || villageId <= 0
+            ) {
+                throwError(
+                    "Valid state_id, district_id and village_id are required for location updates."
+                );
+            }
+
+            // 8. Validate active state
+            const stateResult = await client.query(
+                `SELECT id
+                 FROM public.state
+                 WHERE id = $1
+                   AND state_status = 1
+                 LIMIT 1`,
+                [stateId]
+            );
+
+            if (stateResult.rows.length === 0) {
+                throwError("Invalid or inactive state.");
+            }
+
+            // 9. Validate district belongs to selected state
+            const districtResult = await client.query(
+                `SELECT id
+                 FROM public.districts
+                 WHERE id = $1
+                   AND state_id = $2
+                   AND districts_status = 1
+                 LIMIT 1`,
+                [districtId, stateId]
+            );
+
+            if (districtResult.rows.length === 0) {
+                throwError(
+                    "Invalid or inactive district for the selected state."
+                );
+            }
+
+            // 10. Validate village belongs to selected district
+            const villageResult = await client.query(
+                `SELECT id
+                 FROM public.village
+                 WHERE id = $1
+                   AND district_id = $2
+                   AND village_status = 1
+                 LIMIT 1`,
+                [villageId, districtId]
+            );
+
+            if (villageResult.rows.length === 0) {
+                throwError(
+                    "Invalid or inactive village for the selected district."
+                );
+            }
+
+            // Add location fields to update
+            values.push(stateId);
+            updates.push(`state_id = $${values.length}`);
+
+            values.push(districtId);
+            updates.push(`district_id = $${values.length}`);
+
+            values.push(villageId);
+            updates.push(`village_id = $${values.length}`);
+        }
+
+        // 11. Update audit fields
+        values.push(userIdNumber);
+        updates.push(`updated_by = $${values.length}`);
+
+        updates.push("updated_at = CURRENT_TIMESTAMP");
+
+        // 12. Update farm
+        values.push(farmIdNumber);
+        const farmIdPosition = values.length;
+
+        values.push(userIdNumber);
+        const userIdPosition = values.length;
+
+        const query = `
+            UPDATE public.farm
+            SET ${updates.join(", ")}
+            WHERE id = $${farmIdPosition}
+              AND user_id = $${userIdPosition}
+              AND farm_status = 1
+            RETURNING
+                id,
+                user_id,
+                farm_name,
+                farm_holding,
+                farm_holding_unit,
+                state_id,
+                district_id,
+                village_id,
+                farm_status,
+                created_by,
+                updated_by,
+                created_at,
+                updated_at
+        `;
+
+        const result = await client.query(query, values);
+
+        if (result.rows.length === 0) {
+            throwError("Unable to update farm.", 404);
+        }
+
+        await client.query("COMMIT");
+
+        return result.rows[0];
+
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+
+    } finally {
+        client.release();
+    }
 };
 
 export const getFarmList = async (userId) => {
@@ -1079,13 +1121,33 @@ export const getFarmList = async (userId) => {
             f.id AS farm_id,
             f.user_id,
             f.farm_name,
+
             f.farm_holding,
             f.farm_holding_unit,
+
+            f.state_id,
+            s.name AS state,
+
+            f.district_id,
+            d.name AS district,
+
+            f.village_id,
+            v.name AS village,
+
             f.farm_status,
             f.created_at,
             f.updated_at
 
         FROM public.farm f
+
+        LEFT JOIN public.state s
+            ON s.id = f.state_id
+
+        LEFT JOIN public.districts d
+            ON d.id = f.district_id
+
+        LEFT JOIN public.village v
+            ON v.id = f.village_id
 
         WHERE f.user_id = $1
           AND f.farm_status = 1
