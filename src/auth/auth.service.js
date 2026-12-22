@@ -613,8 +613,8 @@ export const verifyLoginOTP = async ({ mobile, otp }) => {
     }
 };
 
-
 export const getUserProfile = async (userId) => {
+
     // 1. Get primary user profile
     const query = `
         SELECT
@@ -672,11 +672,16 @@ export const getUserProfile = async (userId) => {
         SELECT
             f.id AS farm_id,
             f.farm_name,
+
             f.farm_holding AS total_farm_land,
+            f.farm_holding_decimal AS total_farm_land_decimal,
             f.farm_holding_unit,
 
             COALESCE(
-                SUM(ufd.farm_holding),
+                SUM(
+                    COALESCE(ufd.farm_holding, 0) +
+                    COALESCE(ufd.farm_holding_decimal, 0) / 100.0
+                ),
                 0
             ) AS total_farm_cultivated_land,
 
@@ -693,7 +698,9 @@ export const getUserProfile = async (userId) => {
                     DISTINCT JSONB_BUILD_OBJECT(
                         'cropId', ufd.crop_id,
                         'cropName', c.name,
-                        'primary_crop', ufd.primary_crop
+                        'primary_crop', ufd.primary_crop,
+                        'farm_holding', ufd.farm_holding,
+                        'farm_holding_decimal', ufd.farm_holding_decimal
                     )
                 ) FILTER (WHERE ufd.crop_id IS NOT NULL),
                 '[]'::JSONB
@@ -716,6 +723,7 @@ export const getUserProfile = async (userId) => {
             f.id,
             f.farm_name,
             f.farm_holding,
+            f.farm_holding_decimal,
             f.farm_holding_unit
 
         ORDER BY f.id ASC
@@ -725,17 +733,35 @@ export const getUserProfile = async (userId) => {
 
     // 3. Prepare farm-wise response
     const farms = farmResult.rows.map((farm) => {
+
+        const totalFarmLand =
+            Number(farm.total_farm_land || 0) +
+            Number(farm.total_farm_land_decimal || 0) / 100;
+
         const totalFarmCultivatedLand =
             Number(farm.total_farm_cultivated_land || 0);
 
-        const totalFarmLand =
-            Number(farm.total_farm_land || 0);
+        const remainingFarmland =
+            totalFarmLand - totalFarmCultivatedLand;
 
         return {
             farmId: farm.farm_id,
             farmName: farm.farm_name,
-            totalFarmCultivatedLand,
-            remainingFarmland: totalFarmLand - totalFarmCultivatedLand,
+
+            // Total farm holding
+            farm_holding: farm.total_farm_land,
+            farm_holding_decimal: farm.total_farm_land_decimal,
+            farm_holding_unit: farm.farm_holding_unit,
+
+            // Cultivated and remaining land
+            totalFarmCultivatedLand: Number(
+                totalFarmCultivatedLand.toFixed(2)
+            ),
+
+            remainingFarmland: Number(
+                remainingFarmland.toFixed(2)
+            ),
+
             totalCrops: Number(farm.total_crops),
             cropNames: farm.crop_names || [],
             crops: farm.crops || []
