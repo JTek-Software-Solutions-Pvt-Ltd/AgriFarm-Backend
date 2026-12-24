@@ -856,3 +856,445 @@ export const updateMandiCoordinates = async (
         throw error;
     }
 };
+
+export const importCropPricesFromNewFormat = async ({
+    buffer,
+    originalname,
+    importedBy = null
+}) => {
+
+    const columnPositions = {
+        marketDate: 0,
+        commodity: 1,
+        district: 3,
+        grade: 4,
+        market: 5,
+        maxPrice: 6,
+        minPrice: 7,
+        modalPrice: 8,
+        state: 9,
+        variety: 10
+    };
+
+    return await importCropPricesFromFileNewFormat({
+        buffer,
+        originalname,
+        importedBy,
+        columnPositions
+    });
+};
+
+
+export const importCropPricesFromFileNewFormat = async ({
+    buffer,
+    originalname,
+    importedBy = null,
+    columnPositions = null
+}) => {
+
+    if (!buffer || !Buffer.isBuffer(buffer)) {
+        const error = new Error("Uploaded file is missing.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const rows = parseWorkbook(buffer, originalname);
+
+    const client = await pool.connect();
+
+    const summary = {
+        totalRecords: rows.length,
+        insertedRecords: 0,
+        updatedRecords: 0,
+        failedRecords: 0,
+        skippedRecords: 0,
+        errors: []
+    };
+
+    const stateCache = new Map();
+    const districtCache = new Map();
+    const cropCache = new Map();
+    const mandiCache = new Map();
+    const geocodingCache = new Map();
+
+    let importLogId;
+
+    /*
+     * Read CSV values.
+     *
+     * Existing format:
+     * Uses HEADER_ALIASES.
+     *
+     * New format:
+     * Uses zero-based column positions.
+     */
+    const readCell = (row, field) => {
+
+        if (columnPositions) {
+
+            const position = columnPositions[field];
+
+            if (
+                position === undefined ||
+                position === null
+            ) {
+                return undefined;
+            }
+
+            const keys = Object.keys(row);
+
+            const columnKey = keys[position];
+
+            return columnKey !== undefined
+                ? row[columnKey]
+                : undefined;
+        }
+
+        return getCell(row, HEADER_ALIASES[field]);
+    };
+
+    try {
+
+        await client.query("BEGIN");
+
+        const countryId = await findIndiaCountryId(client);
+
+        const logResult = await client.query(
+            `INSERT INTO crop_price_import_log
+                (
+                    file_name,
+                    source_name,
+                    price_unit,
+                    total_records,
+                    imported_by,
+                    status
+                )
+             VALUES ($1, $2, $3, $4, $5, 'processing')
+             RETURNING id`,
+            [
+                path.basename(originalname || "upload"),
+                IMPORT_SOURCE,
+                IMPORT_PRICE_UNIT,
+                rows.length,
+                importedBy
+            ]
+        );
+
+        importLogId = logResult.rows[0].id;
+
+        for (let index = 0; index < rows.length; index++) {
+
+            const row = rows[index];
+            const rowNumber = index + 2;
+
+            await client.query(
+                "SAVEPOINT crop_price_row"
+            );
+
+            try {
+
+                // ------------------------------------
+                // 1. Read CSV fields
+                // ------------------------------------
+
+                const state = normalize(
+                    readCell(row, "state")
+                );
+
+                const district = normalize(
+                    readCell(row, "district")
+                );
+
+                const market = normalize(
+                    readCell(row, "market")
+                );
+
+                const commodity = normalize(
+                    readCell(row, "commodity")
+                );
+
+                const varietyValue = normalize(
+                    readCell(row, "variety")
+                );
+
+                const gradeValue = normalize(
+                    readCell(row, "grade")
+                );
+
+                if (
+                    !state ||
+                    !district ||
+                    !market ||
+                    !commodity
+                ) {
+                    throw new Error(
+                        "State, District, Market and Commodity are required."
+                    );
+                }
+
+                // ------------------------------------
+                // 2. Parse market date and prices
+                // ------------------------------------
+
+                const marketDate = parseMarketDate(
+                    readCell(row, "marketDate")
+                );
+
+                const minPrice = parsePrice(
+                    readCell(row, "minPrice"),
+                    "Min price",
+                    rowNumber
+                );
+
+                const maxPrice = parsePrice(
+                    readCell(row, "maxPrice"),
+                    "Max price",
+                    rowNumber
+                );
+
+                const modalPrice = parsePrice(
+                    readCell(row, "modalPrice"),
+                    "Modal price",
+                    rowNumber
+                );
+
+                if (
+                    minPrice !== null &&
+                    maxPrice !== null &&
+                    minPrice > maxPrice
+                ) {
+                    throw new Error(
+                        "Min price cannot be greater than max price."
+                    );
+                }
+
+                // ------------------------------------
+                // 3. Find or create state
+                // ------------------------------------
+
+                const stateId = await findOrCreateState(
+                    client,
+                    state,
+                    countryId,
+                    importedBy,
+                    stateCache
+                );
+
+                // ------------------------------------
+                // 4. Find or create district
+                // ------------------------------------
+
+                const districtId = await findOrCreateDistrict(
+                    client,
+                    stateId,
+                    district,
+                    importedBy,
+                    districtCache
+                );
+
+                // ------------------------------------
+                // 5. Find or create crop
+                // Commodity_Code is NOT used.
+                // ------------------------------------
+
+                const cropId = await findOrCreateCrop(
+                    client,
+                    commodity,
+                    IMPORT_SOURCE,
+                    importedBy,
+                    cropCache
+                );
+
+                // ------------------------------------
+                // 6. Find or create mandi
+                // ------------------------------------
+
+                const mandiId = await findOrCreateMandi(
+                    client,
+                    districtId,
+                    market,
+                    importedBy,
+                    mandiCache
+                );
+
+                // ------------------------------------
+                // 7. Update mandi coordinates
+                // ------------------------------------
+
+                try {
+
+                    const geocodingKey =
+                        `${state}|${district}|${market}`
+                            .toLowerCase()
+                            .trim();
+
+                    if (!geocodingCache.has(geocodingKey)) {
+
+                        const coordinates =
+                            await updateMandiCoordinates(
+                                client,
+                                mandiId,
+                                market,
+                                district,
+                                state
+                            );
+
+                        geocodingCache.set(
+                            geocodingKey,
+                            coordinates || null
+                        );
+                    }
+
+                } catch (geoError) {
+
+                    // Geocoding failure should not stop
+                    // crop-price import.
+
+                    console.error(
+                        `Mandi geocoding failed for ${market}:`,
+                        geoError.message
+                    );
+                }
+
+                // ------------------------------------
+                // 8. Insert or update crop price
+                // ------------------------------------
+
+                const result = await upsertCropPrice(
+                    client,
+                    {
+                        cropId,
+                        mandiId,
+                        marketDate,
+                        variety: varietyValue || null,
+                        grade: gradeValue || null,
+                        minPrice,
+                        maxPrice,
+                        modalPrice,
+                        priceUnit: IMPORT_PRICE_UNIT,
+                        sourceName: IMPORT_SOURCE,
+                        importedBy
+                    }
+                );
+
+                if (result.inserted) {
+                    summary.insertedRecords++;
+                } else {
+                    summary.updatedRecords++;
+                }
+
+                await client.query(
+                    "RELEASE SAVEPOINT crop_price_row"
+                );
+
+            } catch (rowError) {
+
+                // ------------------------------------
+                // 9. Rollback only the failed row
+                // ------------------------------------
+
+                await client.query(
+                    "ROLLBACK TO SAVEPOINT crop_price_row"
+                );
+
+                await client.query(
+                    "RELEASE SAVEPOINT crop_price_row"
+                );
+
+                // Clear caches after rollback because
+                // newly created records may have rolled back.
+
+                stateCache.clear();
+                districtCache.clear();
+                cropCache.clear();
+                mandiCache.clear();
+                geocodingCache.clear();
+
+                summary.failedRecords++;
+
+                if (
+                    summary.errors.length <
+                    MAX_REPORTED_ERRORS
+                ) {
+
+                    summary.errors.push({
+                        row: rowNumber,
+
+                        state: normalize(
+                            readCell(row, "state")
+                        ),
+
+                        district: normalize(
+                            readCell(row, "district")
+                        ),
+
+                        market: normalize(
+                            readCell(row, "market")
+                        ),
+
+                        commodity: normalize(
+                            readCell(row, "commodity")
+                        ),
+
+                        error: rowError.message
+                    });
+                }
+            }
+        }
+
+        // ------------------------------------
+        // 10. Update import log
+        // ------------------------------------
+
+        const status =
+            summary.failedRecords > 0
+                ? "completed_with_errors"
+                : "completed";
+
+        await client.query(
+            `UPDATE crop_price_import_log
+             SET
+                inserted_records = $1,
+                updated_records = $2,
+                failed_records = $3,
+                status = $4,
+                error_details = $5::jsonb
+             WHERE id = $6`,
+            [
+                summary.insertedRecords,
+                summary.updatedRecords,
+                summary.failedRecords,
+                status,
+                JSON.stringify({
+                    errors: summary.errors,
+                    errorsTruncated:
+                        summary.failedRecords >
+                        summary.errors.length
+                }),
+                importLogId
+            ]
+        );
+
+        await client.query("COMMIT");
+
+        return {
+            importId: importLogId,
+            sourceName: IMPORT_SOURCE,
+            priceUnit: IMPORT_PRICE_UNIT,
+            ...summary,
+            errorsTruncated:
+                summary.failedRecords >
+                summary.errors.length
+        };
+
+    } catch (error) {
+
+        await client.query("ROLLBACK");
+
+        throw error;
+
+    } finally {
+
+        client.release();
+    }
+};

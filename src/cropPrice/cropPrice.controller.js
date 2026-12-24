@@ -1,4 +1,4 @@
-import { importCropPricesFromFile } from "./cropPriceImport.service.js";
+import { importCropPricesFromFile,importCropPricesFromNewFormat } from "./cropPriceImport.service.js";
 import { getNearestMandisByCrop,compareCropPrices } from "./cropPrice.service.js";
 export const importCropPrices = async (req, res, next) => {
     try {
@@ -164,6 +164,37 @@ export const cropPriceComparison = async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "Failed to retrieve crop price comparison."
+        });
+    }
+};
+
+export const importCropPricesNewFormat = async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({
+                success: false,
+                message: "Please upload a CSV file."
+            });
+        }
+
+        const result = await importCropPricesFromNewFormat({
+            buffer: req.file.buffer,
+            originalname: req.file.originalname,
+            importedBy: req.user?.userId || null
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Crop prices imported successfully.",
+            data: result
+        });
+
+    } catch (error) {
+        console.error("New format crop price import failed:", error);
+
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Crop price import failed."
         });
     }
 };

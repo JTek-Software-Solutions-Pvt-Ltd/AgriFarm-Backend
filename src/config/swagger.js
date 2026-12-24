@@ -17,6 +17,11 @@ import {
     imdPaths
 } from "../weather/imd/imd.dto.js";
 
+import {
+    mandiSchemas,
+    mandiPaths
+} from "../mandi/mandi.dto.js";
+
 const swaggerSpec = {
     openapi: "3.0.3",
 
@@ -50,6 +55,10 @@ const swaggerSpec = {
         {
             name: "Crop Price",
             description: "Crop price import and historical market prices"
+        },
+        {
+            name: "Mandi",
+            description: "Mandi price data.gov.in integration and automated imports"
         }
     ],
 
@@ -69,7 +78,8 @@ const swaggerSpec = {
             ...imdSchemas,
             ...locationSchemas,
             ...cropPriceComparisonSchemas,
-            ...cropCalendarSchemas
+            ...cropCalendarSchemas,
+            ...mandiSchemas
             
         }
     },
@@ -83,7 +93,8 @@ const swaggerSpec = {
         ...nearestMandiPaths,
         ...locationPaths,
         ...cropPriceComparisonPaths,
-        ...cropCalendarPaths
+        ...cropCalendarPaths,
+        ...mandiPaths
     }
 };
 

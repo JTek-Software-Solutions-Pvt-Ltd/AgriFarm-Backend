@@ -177,7 +177,7 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         }
     }
 
-    // 8. Validate agriculture_year (e.g. 2026-27)
+    // 8. Validate agriculture_year
     if (
         input.agriculture_year !== undefined &&
         input.agriculture_year !== null
@@ -239,76 +239,125 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
             input[field] !== undefined
     );
 
-    // 13. Prepare insert columns
-    const columns = [
-        "user_id",
-        "farm_id",
-        "crop_id",
-        ...suppliedFields
-    ];
+    // 13. Convert supplied values
+    const convertedValues = suppliedFields.map(field => {
+        const value = input[field];
 
-    // 14. Convert values according to their field types
-    const values = [
-        userIdNumber,
-        farmId,
-        cropId,
-        ...suppliedFields.map(field => {
-            const value = input[field];
+        if (value === null) {
+            return null;
+        }
 
-            if (value === null) {
-                return null;
-            }
+        if (
+            field === "primary_crop" ||
+            field === "farm_holding" ||
+            field === "farm_holding_decimal"
+        ) {
+            return Number(value);
+        }
 
-            if (
-                field === "primary_crop" ||
-                field === "farm_holding" ||
-                field === "farm_holding_decimal"
-            ) {
-                return Number(value);
-            }
+        if (field === "agriculture_year") {
+            return String(value).trim();
+        }
 
-            if (field === "agriculture_year") {
-                return String(value).trim();
-            }
+        if (field === "season") {
+            return String(value).trim().toLowerCase();
+        }
 
-            if (field === "season") {
-                return String(value).trim().toLowerCase();
-            }
+        if (field === "crop_category") {
+            return String(value).trim();
+        }
 
-            if (field === "crop_category") {
-                return String(value).trim();
-            }
+        return value;
+    });
 
-            return value;
-        })
-    ];
-
-    const placeholders = values.map(
-        (_, index) => `$${index + 1}`
+    // 14. Check whether an ACTIVE farming record already exists
+    const existingResult = await pool.query(
+        `SELECT id
+         FROM public.user_farming_details
+         WHERE user_id = $1
+           AND crop_id = $2
+           AND farming_status = 1
+         LIMIT 1`,
+        [userIdNumber, cropId]
     );
 
-    // 15. Prepare conflict update fields
-    const conflictUpdates = [
-        "farm_id = EXCLUDED.farm_id",
-        ...suppliedFields.map(
-            field => `${field} = EXCLUDED.${field}`
-        ),
-        "updated_at = CURRENT_TIMESTAMP"
-    ];
+    let result;
 
-    // 16. Insert or update farming details
-    const query = `
-        INSERT INTO public.user_farming_details (
-            ${columns.join(", ")}
-        )
-        VALUES (${placeholders.join(", ")})
-        ON CONFLICT (user_id, crop_id)
-        DO UPDATE SET
-            ${conflictUpdates.join(", ")}
-        RETURNING *
-    `;
+    if (existingResult.rows.length > 0) {
 
-    const result = await pool.query(query, values);
+        // 15. Update existing ACTIVE record only
+        const existingId = existingResult.rows[0].id;
+
+        const updateFields = [
+            "farm_id = $2",
+            ...suppliedFields.map(
+                (field, index) => `${field} = $${index + 3}`
+            ),
+            "updated_at = CURRENT_TIMESTAMP"
+        ];
+
+        const updateValues = [
+            existingId,
+            farmId,
+            ...convertedValues,
+            userIdNumber
+        ];
+
+        const userIdPlaceholder = updateValues.length;
+
+        const updateQuery = `
+            UPDATE public.user_farming_details
+            SET ${updateFields.join(", ")}
+            WHERE id = $1
+              AND user_id = $${userIdPlaceholder}
+              AND farming_status = 1
+            RETURNING *
+        `;
+
+        result = await pool.query(updateQuery, updateValues);
+
+        if (result.rows.length === 0) {
+            throwError(
+                "Active farming details could not be updated. Please try again.",
+                409
+            );
+        }
+
+    } else {
+
+        // 16. No ACTIVE record found.
+        // Insert a new record without modifying deleted records.
+
+        const columns = [
+            "user_id",
+            "farm_id",
+            "crop_id",
+            ...suppliedFields,
+            "farming_status"
+        ];
+
+        const insertValues = [
+            userIdNumber,
+            farmId,
+            cropId,
+            ...convertedValues,
+            1
+        ];
+
+        const placeholders = insertValues.map(
+            (_, index) => `$${index + 1}`
+        );
+
+        const insertQuery = `
+            INSERT INTO public.user_farming_details (
+                ${columns.join(", ")}
+            )
+            VALUES (${placeholders.join(", ")})
+            RETURNING *
+        `;
+
+        result = await pool.query(insertQuery, insertValues);
+    }
 
     return result.rows[0];
 };
@@ -697,11 +746,12 @@ export const deleteUserFarmingDetails = async (
     try {
         await client.query("BEGIN");
 
-        // Soft-delete the user's farming details.
+        // 1. Soft-delete the user's farming details.
         const farmingResult = await client.query(
             `UPDATE public.user_farming_details
              SET
                 farming_status = 2,
+                primary_crop = 0,
                 updated_at = CURRENT_TIMESTAMP
              WHERE id = $1
                AND user_id = $2
@@ -711,6 +761,7 @@ export const deleteUserFarmingDetails = async (
                 user_id,
                 farm_id,
                 crop_id,
+                primary_crop,
                 farming_status,
                 updated_at`,
             [detailsIdNumber, userIdNumber]
@@ -725,7 +776,70 @@ export const deleteUserFarmingDetails = async (
 
         const farmingDetails = farmingResult.rows[0];
 
-        // Soft-delete calendar tasks associated with this crop and farm.
+        let nextPrimaryCrop = null;
+
+        // 2. If deleted crop was primary, assign next active crop.
+        if (Number(farmingDetails.primary_crop) === 1) {
+
+            // Reset primary_crop for other active crops on this farm.
+            await client.query(
+                `UPDATE public.user_farming_details
+                 SET
+                    primary_crop = 0,
+                    updated_at = CURRENT_TIMESTAMP
+                 WHERE user_id = $1
+                   AND farm_id = $2
+                   AND farming_status = 1`,
+                [
+                    userIdNumber,
+                    farmingDetails.farm_id
+                ]
+            );
+
+            // Find the next active crop on the same farm.
+            const nextCropResult = await client.query(
+                `SELECT id, crop_id
+                 FROM public.user_farming_details
+                 WHERE user_id = $1
+                   AND farm_id = $2
+                   AND farming_status = 1
+                 ORDER BY id ASC
+                 LIMIT 1
+                 FOR UPDATE`,
+                [
+                    userIdNumber,
+                    farmingDetails.farm_id
+                ]
+            );
+
+            // Assign primary status to the next crop.
+            if (nextCropResult.rows.length > 0) {
+
+                const nextCrop = nextCropResult.rows[0];
+
+                await client.query(
+                    `UPDATE public.user_farming_details
+                     SET
+                        primary_crop = 1,
+                        updated_at = CURRENT_TIMESTAMP
+                     WHERE id = $1
+                       AND user_id = $2
+                       AND farming_status = 1`,
+                    [
+                        nextCrop.id,
+                        userIdNumber
+                    ]
+                );
+
+                nextPrimaryCrop = {
+                    farming_details_id: nextCrop.id,
+                    crop_id: nextCrop.crop_id,
+                    primary_crop: 1
+                };
+            }
+        }
+
+        // 3. Soft-delete related calendar tasks.
         const calendarTasksResult = await client.query(
             `UPDATE public.calendar_task
              SET
@@ -747,7 +861,8 @@ export const deleteUserFarmingDetails = async (
 
         return {
             ...farmingDetails,
-            calendar_tasks_deactivated: calendarTasksResult.rowCount
+            calendar_tasks_deactivated: calendarTasksResult.rowCount,
+            next_primary_crop: nextPrimaryCrop
         };
 
     } catch (error) {

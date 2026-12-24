@@ -37,6 +37,51 @@ export const cropPriceImportPaths = {
                 }
             }
         }
+    },
+    "/api/cropPrice/import-file-new-format": {
+        post: {
+            tags: ["Crop Price"],
+            summary: "Import crop prices using new CSV format",
+            description:
+                "Uploads a CSV file with Arrival_Date in the first column. Commodity_Code is ignored.",
+            security: [
+                {
+                    bearerAuth: []
+                }
+            ],
+            requestBody: {
+                required: true,
+                content: {
+                    "multipart/form-data": {
+                        schema: {
+                            type: "object",
+                            required: ["file"],
+                            properties: {
+                                file: {
+                                    type: "string",
+                                    format: "binary",
+                                    description: "Upload crop price CSV file"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            responses: {
+                200: {
+                    description: "Crop prices imported successfully"
+                },
+                400: {
+                    description: "Invalid file or missing upload"
+                },
+                401: {
+                    description: "Unauthorized"
+                },
+                500: {
+                    description: "Internal server error"
+                }
+            }
+        }
     }
 };
 

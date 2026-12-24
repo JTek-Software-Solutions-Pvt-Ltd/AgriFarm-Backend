@@ -1,6 +1,6 @@
 import express from "express";
 import multer from "multer";
-import { importCropPrices, getNearestMandis,cropPriceComparison } from "./cropPrice.controller.js";
+import { importCropPrices, getNearestMandis,cropPriceComparison,importCropPricesNewFormat } from "./cropPrice.controller.js";
 
 const router = express.Router();
 
@@ -28,4 +28,9 @@ const upload = multer({
 router.post("/import", upload.single("file"), importCropPrices);
 router.get("/nearest-mandis", getNearestMandis);
 router.post("/compare", cropPriceComparison);
+router.post(
+    "/import-file-new-format",    
+    upload.single("file"),
+    importCropPricesNewFormat
+);
 export default router;
