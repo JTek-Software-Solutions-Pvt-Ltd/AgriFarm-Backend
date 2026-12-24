@@ -81,8 +81,8 @@ export const UserFarmingDetailsDTO = {
         season: {
             type: "string",
             nullable: true,
-            enum: ["rabi", "kharif"],
-            example: "kharif"
+            example: "kharif",
+            description: "Season name (e.g. Rabi, Kharif, Summer, Zaid, or any custom season)"
         },
         primary_crop: {
             type: "integer",
@@ -168,8 +168,8 @@ export const UpdateFarmingCropDetailsDTO = {
         season: {
             type: "string",
             nullable: true,
-            enum: ["rabi", "kharif"],
-            example: "kharif"
+            example: "kharif",
+            description: "Season name (e.g. Rabi, Kharif, Summer, Zaid, or any custom season)"
         },
         primary_crop: {
             type: "integer",
