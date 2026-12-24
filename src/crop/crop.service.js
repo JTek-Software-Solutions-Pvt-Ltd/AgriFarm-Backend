@@ -204,10 +204,7 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
     // 9. Validate season
     if (input.season !== undefined && input.season !== null) {
         const season = String(input.season).trim().toLowerCase();
-
-        // if (!["rabi", "kharif"].includes(season)) {
-        //     throwError("season must be either rabi or kharif.");
-        // }
+        
     }
 
     // 10. Validate primary_crop
