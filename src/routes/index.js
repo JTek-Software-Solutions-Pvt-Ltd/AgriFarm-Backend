@@ -6,7 +6,6 @@ import locationRoutes from "../location/location.routes.js"
 import cropCalendarRoutes from "../cropCalendar/cropCalendar.routes.js";
 import mandiRoutes from "../mandi/mandi.routes.js";
 
-//import mandiRoutes from "../modules/mandi/mandi.routes.js";
 
 export const registerRoutes = (app) => {
 
