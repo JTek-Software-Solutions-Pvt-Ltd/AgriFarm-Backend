@@ -1,4 +1,5 @@
 import pool from "../config/db.js";
+
 export const addCalendarTask = async (userId, taskData = {}) => {
     const {
         farmId,
@@ -11,111 +12,167 @@ export const addCalendarTask = async (userId, taskData = {}) => {
         reminder_date = null
     } = taskData;
 
+    const throwError = (message, statusCode = 400) => {
+        const error = new Error(message);
+        error.statusCode = statusCode;
+        throw error;
+    };
+
     // Validate required fields
     if (!farmId || !Number.isInteger(Number(farmId)) || Number(farmId) <= 0) {
-        const error = new Error("Valid farmId is required.");
-        error.statusCode = 400;
-        throw error;
+        throwError("Valid farmId is required.");
     }
 
     if (!cropId || !Number.isInteger(Number(cropId)) || Number(cropId) <= 0) {
-        const error = new Error("Valid cropId is required.");
-        error.statusCode = 400;
-        throw error;
+        throwError("Valid cropId is required.");
     }
 
     if (!title || !title.trim()) {
-        const error = new Error("Task title is required.");
-        error.statusCode = 400;
-        throw error;
+        throwError("Task title is required.");
     }
 
     if (!category || !category.trim()) {
-        const error = new Error("Task category is required.");
-        error.statusCode = 400;
-        throw error;
+        throwError("Task category is required.");
     }
 
     if (!due_date || !/^\d{4}-\d{2}-\d{2}$/.test(due_date)) {
-        const error = new Error("Valid due_date is required in YYYY-MM-DD format.");
-        error.statusCode = 400;
-        throw error;
+        throwError("Valid due_date is required in YYYY-MM-DD format.");
     }
 
     if (due_time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(due_time)) {
-        const error = new Error("Invalid due_time. Use HH:mm format.");
-        error.statusCode = 400;
-        throw error;
+        throwError("Invalid due_time. Use HH:mm format.");
     }
 
     if (reminder_date && !/^\d{4}-\d{2}-\d{2}$/.test(reminder_date)) {
-        const error = new Error("Invalid reminder_date. Use YYYY-MM-DD format.");
-        error.statusCode = 400;
-        throw error;
+        throwError("Invalid reminder_date. Use YYYY-MM-DD format.");
     }
 
     const allowedPriorities = ["low", "normal", "high"];
 
     if (!allowedPriorities.includes(priority)) {
-        const error = new Error("Priority must be low, normal, or high.");
-        error.statusCode = 400;
-        throw error;
+        throwError("Priority must be low, normal, or high.");
     }
 
-    // Verify that the farm belongs to this user
-    const farmResult = await pool.query(
-        `SELECT id
-         FROM public.farm
-         WHERE id = $1
-           AND user_id = $2
-           AND farm_status = 1`,
-        [Number(farmId), userId]
-    );
+    const client = await pool.connect();
 
-    if (farmResult.rows.length === 0) {
-        const error = new Error("Farm not found or does not belong to this user.");
-        error.statusCode = 404;
-        throw error;
-    }
+    try {
+        await client.query("BEGIN");
 
-    // Insert calendar task
-    const query = `
-        INSERT INTO public.calendar_task (
-            user_id,
-            farm_id,
-            crop_id,
-            title,
-            category,
+        // Verify that the farm belongs to this user
+        const farmResult = await client.query(
+            `SELECT id
+             FROM public.farm
+             WHERE id = $1
+               AND user_id = $2
+               AND farm_status = 1`,
+            [Number(farmId), userId]
+        );
+
+        if (farmResult.rows.length === 0) {
+            throwError("Farm not found or does not belong to this user.", 404);
+        }
+
+        // Insert calendar task
+        const taskQuery = `
+            INSERT INTO public.calendar_task (
+                user_id,
+                farm_id,
+                crop_id,
+                title,
+                category,
+                priority,
+                due_date,
+                due_time,
+                reminder_date,
+                created_at,
+                updated_at
+            )
+            VALUES (
+                $1, $2, $3, $4, $5, $6, $7, $8, $9,
+                CURRENT_TIMESTAMP,
+                CURRENT_TIMESTAMP
+            )
+            RETURNING *
+        `;
+
+        const taskValues = [
+            userId,
+            Number(farmId),
+            Number(cropId),
+            title.trim(),
+            category.trim(),
             priority,
             due_date,
             due_time,
-            reminder_date,
-            created_at,
-            updated_at
-        )
-        VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9,
-            CURRENT_TIMESTAMP,
-            CURRENT_TIMESTAMP
-        )
-        RETURNING *
-    `;
+            reminder_date
+        ];
 
-    const values = [
-        userId,
-        Number(farmId),
-        Number(cropId),
-        title.trim(),
-        category.trim(),
-        priority,
-        due_date,
-        due_time,
-        reminder_date
-    ];
+        const taskResult = await client.query(taskQuery, taskValues);
 
-    const result = await pool.query(query, values);
+        const task = taskResult.rows[0];
 
-    return result.rows[0];
+        // Create notification for the newly added calendar task
+        const notificationQuery = `
+            INSERT INTO public.notifications (
+                user_id,
+                notification_type,
+                category,
+                priority,
+                title,
+                message,
+                action_url,
+                metadata,
+                source_event_key,
+                created_at
+            )
+            VALUES (
+                $1, $2, $3, $4, $5, $6, $7, $8, $9,
+                CURRENT_TIMESTAMP
+            )
+            RETURNING *
+        `;
+
+        const notificationMessage =
+            `Your calendar task "${task.title}" has been added. Due date: ${task.due_date}.`;
+
+        const notificationValues = [
+            userId,
+            "reminder",
+            "calendar",
+            priority,
+            "Calendar task added",
+            notificationMessage,
+            "/calendar",
+            JSON.stringify({
+                calendar_task_id: task.id,
+                farm_id: task.farm_id,
+                crop_id: task.crop_id,
+                due_date: task.due_date,
+                due_time: task.due_time,
+                reminder_date: task.reminder_date
+            }),
+            `calendar_task:${task.id}:created`
+        ];
+
+        const notificationResult = await client.query(
+            notificationQuery,
+            notificationValues
+        );
+
+        await client.query("COMMIT");
+
+        return {
+            task,
+            notification: notificationResult.rows[0]
+        };
+
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+
+    } finally {
+        client.release();
+    }
 };
 
 export const listCalendarTasks = async (userId, filters = {}) => {
@@ -187,6 +244,7 @@ export const listCalendarTasks = async (userId, filters = {}) => {
     return result.rows;
 };
 
+
 export const deleteCalendarTask = async (userId, taskId) => {
     const userIdNumber = Number(userId);
     const taskIdNumber = Number(taskId);
@@ -203,41 +261,75 @@ export const deleteCalendarTask = async (userId, taskId) => {
         throw error;
     }
 
-    const query = `
-        UPDATE public.calendar_task
-        SET
-            task_status = 2,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = $1
-          AND user_id = $2
-          AND task_status <> 2
-        RETURNING
-            id AS task_id,
-            user_id,
-            farm_id,
-            crop_id,
-            title,
-            category,
-            priority,
-            due_date,
-            due_time,
-            reminder_date,
-            task_status,
-            updated_at
-    `;
+    const client = await pool.connect();
 
-    const result = await pool.query(query, [
-        taskIdNumber,
-        userIdNumber
-    ]);
+    try {
+        await client.query("BEGIN");
 
-    if (result.rows.length === 0) {
-        const error = new Error(
-            "Calendar task not found or already deleted."
+        // Soft delete calendar task
+        const query = `
+            UPDATE public.calendar_task
+            SET
+                task_status = 2,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = $1
+              AND user_id = $2
+              AND task_status <> 2
+            RETURNING
+                id AS task_id,
+                user_id,
+                farm_id,
+                crop_id,
+                title,
+                category,
+                priority,
+                due_date,
+                due_time,
+                reminder_date,
+                task_status,
+                updated_at
+        `;
+
+        const result = await client.query(query, [
+            taskIdNumber,
+            userIdNumber
+        ]);
+
+        if (result.rows.length === 0) {
+            const error = new Error(
+                "Calendar task not found or already deleted."
+            );
+            error.statusCode = 404;
+            throw error;
+        }
+
+        const task = result.rows[0];
+
+        // Dismiss the notification associated with this calendar task
+        await client.query(
+            `
+            UPDATE public.notifications
+            SET
+                is_dismissed = TRUE,
+                dismissed_at = CURRENT_TIMESTAMP
+            WHERE user_id = $1
+              AND category = 'calendar'
+              AND metadata->>'calendar_task_id' = $2
+              AND is_dismissed = FALSE
+            `,
+            [userIdNumber, String(taskIdNumber)]
         );
-        error.statusCode = 404;
-        throw error;
-    }
 
-    return result.rows[0];
+        await client.query("COMMIT");
+
+        return task;
+
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+
+    } finally {
+        client.release();
+    }
 };
+

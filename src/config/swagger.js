@@ -22,6 +22,11 @@ import {
     mandiPaths
 } from "../mandi/mandi.dto.js";
 
+import {
+    notificationSchemas,
+    notificationPaths
+} from "../notifications/notification.dto.js";
+
 const swaggerSpec = {
     openapi: "3.0.3",
 
@@ -79,7 +84,8 @@ const swaggerSpec = {
             ...locationSchemas,
             ...cropPriceComparisonSchemas,
             ...cropCalendarSchemas,
-            ...mandiSchemas
+            ...mandiSchemas,
+            ...notificationSchemas
             
         }
     },
@@ -94,7 +100,8 @@ const swaggerSpec = {
         ...locationPaths,
         ...cropPriceComparisonPaths,
         ...cropCalendarPaths,
-        ...mandiPaths
+        ...mandiPaths,
+        ...notificationPaths
     }
 };
 
