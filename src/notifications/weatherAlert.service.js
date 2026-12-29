@@ -179,10 +179,7 @@ const getActiveUserDistricts = async () => {
         FROM public.users
         WHERE is_active = TRUE
           AND imd_district_id IS NOT NULL
-          AND latitude IS NOT NULL
-          AND longitude IS NOT NULL
-          AND latitude BETWEEN -90 AND 90
-          AND longitude BETWEEN -180 AND 180
+          AND TRIM(imd_district_id::TEXT) <> ''
         GROUP BY imd_district_id
         ORDER BY imd_district_id
     `);
@@ -223,11 +220,11 @@ const insertDistrictNotification = async ({
             CURRENT_TIMESTAMP
         FROM public.users u
         WHERE u.is_active = TRUE
-          AND u.imd_district_id = $6
-          AND u.latitude IS NOT NULL
-          AND u.longitude IS NOT NULL
-          AND u.latitude BETWEEN -90 AND 90
-          AND u.longitude BETWEEN -180 AND 180
+            AND u.imd_district_id = $6
+            AND u.latitude IS NOT NULL
+            AND u.longitude IS NOT NULL
+            AND u.latitude BETWEEN -90 AND 90
+            AND u.longitude BETWEEN -180 AND 180
 
         ON CONFLICT (user_id, source_event_key)
         WHERE source_event_key IS NOT NULL
