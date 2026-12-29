@@ -1,11 +1,44 @@
+
 import pool from "../config/db.js";
 import { createHash } from "node:crypto";
 
-// Adjust this import path if your IMD service has a different filename.
 import {
-    getImdWarnings,
     getImdNowcast
 } from "../weather/imd/imd.service.js";
+
+import {
+    getCurrentWeather,
+    getHourlyWeather
+} from "../weather/weather.service.js";
+
+// =====================================================
+// CONFIGURATION
+// =====================================================
+
+// Keep 3 while testing.
+// Change to null to process all active users in production.
+const TEST_USER_ID = 3;
+
+// Nearby farmers are grouped by rounded coordinates.
+// Two decimal places are approximately 1.1 km latitude.
+const COORDINATE_PRECISION = 2;
+
+// Open-Meteo initial alert thresholds.
+// These are operational thresholds, not official IMD categories.
+const RAIN_THRESHOLDS = {
+    moderate: 2.5,
+    heavy: 7.5,
+    probability: 60
+};
+
+const WIND_THRESHOLDS = {
+    speed: 50,
+    gust: 70
+};
+
+// =====================================================
+// IMD TEXT ALERT RULES
+// =====================================================
 
 const ALERT_RULES = [
     {
@@ -52,11 +85,56 @@ const ALERT_RULES = [
     }
 ];
 
-// Convert IMD response objects into searchable text.
-// This supports common array/object response wrappers.
-// The exact IMD field structure should be verified using a real response.
+// =====================================================
+// COMMON HELPERS
+// =====================================================
+
+const normalizeName = (value) => {
+    return String(value || "")
+        .toLowerCase()
+        .replace(/\bdistrict\b/g, "")
+        .replace(/[^a-z0-9]/g, "");
+};
+
+const normalizeDistrict = (value) => {
+    const normalized = normalizeName(value);
+
+    const aliases = {
+        sripottisriramulunellore: "nellore",
+        spsrnellore: "nellore"
+    };
+
+    return aliases[normalized] || normalized;
+};
+
+const createHashValue = (value) => {
+    return createHash("sha256")
+        .update(String(value))
+        .digest("hex")
+        .substring(0, 20);
+};
+
+const isValidCoordinates = (latitude, longitude) => {
+    return (
+        Number.isFinite(Number(latitude)) &&
+        Number.isFinite(Number(longitude)) &&
+        Number(latitude) >= -90 &&
+        Number(latitude) <= 90 &&
+        Number(longitude) >= -180 &&
+        Number(longitude) <= 180
+    );
+};
+
+// =====================================================
+// COLLECT RECORDS FROM IMD RESPONSE
+// =====================================================
+
 const collectRecords = (payload, records = [], depth = 0) => {
-    if (payload === null || payload === undefined || depth > 8) {
+    if (
+        payload === null ||
+        payload === undefined ||
+        depth > 8
+    ) {
         return records;
     }
 
@@ -64,6 +142,7 @@ const collectRecords = (payload, records = [], depth = 0) => {
         for (const item of payload) {
             collectRecords(item, records, depth + 1);
         }
+
         return records;
     }
 
@@ -71,15 +150,13 @@ const collectRecords = (payload, records = [], depth = 0) => {
         return records;
     }
 
-    const primitiveValues = Object.values(payload)
-        .filter(value =>
+    const primitiveValues = Object.values(payload).filter(
+        value =>
             value === null ||
             ["string", "number", "boolean"].includes(typeof value)
-        )
-        .map(value => String(value ?? "").trim())
-        .filter(Boolean);
+    );
 
-    if (primitiveValues.length) {
+    if (primitiveValues.length > 0) {
         records.push(payload);
     }
 
@@ -92,7 +169,7 @@ const collectRecords = (payload, records = [], depth = 0) => {
     return records;
 };
 
-const getRecordText = record => {
+const getRecordText = (record) => {
     return Object.entries(record)
         .filter(([, value]) =>
             value !== null &&
@@ -103,99 +180,417 @@ const getRecordText = record => {
         .join(" | ");
 };
 
-const isNoWarning = text => {
-    return /no warning|no weather warning|nil warning|no alert/i.test(text);
+const isNoWarning = (message) => {
+    return /no warning|no weather warning|nil warning|no alert/i
+        .test(message);
 };
 
-const identifyWeatherAlert = (record) => {
+// =====================================================
+// IMD NUMERIC NOWCAST CATEGORY MAPPING
+// =====================================================
+
+// cat1 = No Weather.
+// Do not generate a notification for cat1.
+//
+// Other category values are treated as active when > 0.
+// cat16 is a text message category.
+
+const IMD_CATEGORY_RULES = {
+    cat2: {
+        code: "LIGHT_RAIN",
+        title: "Light Rain Alert",
+        priority: "normal",
+        message: "IMD reports light rainfall."
+    },
+    cat4: {
+        code: "THUNDERSTORM",
+        title: "Thunderstorm Alert",
+        priority: "high",
+        message: "IMD reports light thunderstorms."
+    },
+    cat5: {
+        code: "DUST_STORM",
+        title: "Dust Storm Alert",
+        priority: "high",
+        message: "IMD reports a dust storm."
+    },
+    cat6: {
+        code: "LIGHTNING",
+        title: "Lightning Alert",
+        priority: "high",
+        message: "IMD reports a lightning risk."
+    },
+    cat7: {
+        code: "MODERATE_RAIN",
+        title: "Moderate Rain Alert",
+        priority: "normal",
+        message: "IMD reports moderate rainfall."
+    },
+    cat9: {
+        code: "THUNDERSTORM",
+        title: "Thunderstorm Alert",
+        priority: "high",
+        message: "IMD reports moderate thunderstorms."
+    },
+    cat10: {
+        code: "DUST_STORM",
+        title: "Dust Storm Alert",
+        priority: "high",
+        message: "IMD reports a moderate dust storm."
+    },
+    cat11: {
+        code: "LIGHTNING",
+        title: "Lightning Alert",
+        priority: "high",
+        message: "IMD reports a moderate lightning risk."
+    },
+    cat12: {
+        code: "HEAVY_RAIN",
+        title: "Heavy Rain Alert",
+        priority: "high",
+        message: "IMD reports heavy rainfall."
+    },
+    cat14: {
+        code: "THUNDERSTORM",
+        title: "Severe Thunderstorm Alert",
+        priority: "critical",
+        message: "IMD reports severe thunderstorms."
+    },
+    cat15: {
+        code: "THUNDERSTORM",
+        title: "Very Severe Thunderstorm Alert",
+        priority: "critical",
+        message: "IMD reports very severe thunderstorms."
+    },
+    cat17: {
+        code: "HAIL",
+        title: "Hailstorm Alert",
+        priority: "high",
+        message: "IMD reports hail."
+    },
+    cat18: {
+        code: "DUST_STORM",
+        title: "Severe Dust Storm Alert",
+        priority: "critical",
+        message: "IMD reports a severe dust storm."
+    },
+    cat19: {
+        code: "LIGHTNING",
+        title: "Lightning Alert",
+        priority: "critical",
+        message: "IMD reports a high lightning probability."
+    }
+};
+
+// =====================================================
+// IDENTIFY IMD ALERTS
+// =====================================================
+
+const identifyImdAlerts = (record) => {
+    const alerts = [];
     const message = getRecordText(record);
 
     if (!message || isNoWarning(message)) {
-        return null;
+        return alerts;
     }
 
-    const rule = ALERT_RULES.find(item =>
-        item.pattern.test(message)
+    // Check numeric Nowcast categories.
+    for (const [category, rule] of Object.entries(IMD_CATEGORY_RULES)) {
+        const value = Number(record[category]);
+
+        if (
+            record[category] !== undefined &&
+            Number.isFinite(value) &&
+            value > 0
+        ) {
+            alerts.push({
+                alertCode: rule.code,
+                title: rule.title,
+                priority: rule.priority,
+                message: rule.message,
+                rawRecord: record
+            });
+        }
+    }
+
+    // Check text-based warnings and messages.
+    const textRule = ALERT_RULES.find(rule =>
+        rule.pattern.test(message)
     );
 
-    if (!rule) {
-        return null;
+    if (textRule) {
+        alerts.push({
+            alertCode: textRule.code,
+            title: textRule.title,
+            priority: textRule.priority,
+            message,
+            rawRecord: record
+        });
     }
 
-    return {
-        alertCode: rule.code,
-        title: rule.title,
-        priority: rule.priority,
-        message,
-        rawRecord: record
-    };
+    return alerts;
 };
 
-const createEventKey = (districtId, alert) => {
-    const normalizedMessage = alert.message
-        .toLowerCase()
-        .replace(/\s+/g, " ")
-        .trim();
-
-    const hash = createHash("sha256")
-        .update(normalizedMessage)
-        .digest("hex")
-        .substring(0, 16);
-
-    return `IMD:${districtId}:${alert.alertCode}:${hash}`;
-};
-
-const getUniqueAlerts = (warningResponse, nowcastResponse) => {
-    const candidates = [
-        ...collectRecords(warningResponse),
-        ...collectRecords(nowcastResponse)
-    ];
-
+const getUniqueAlerts = (response) => {
+    const records = collectRecords(response);
     const uniqueAlerts = new Map();
 
-    for (const record of candidates) {
-        const alert = identifyWeatherAlert(record);
+    for (const record of records) {
+        const alerts = identifyImdAlerts(record);
 
-        if (!alert) {
-            continue;
-        }
+        for (const alert of alerts) {
+            const key =
+                `${alert.alertCode}:${alert.message.toLowerCase()}`;
 
-        const key = `${alert.alertCode}:${alert.message.toLowerCase()}`;
-
-        if (!uniqueAlerts.has(key)) {
-            uniqueAlerts.set(key, alert);
+            if (!uniqueAlerts.has(key)) {
+                uniqueAlerts.set(key, alert);
+            }
         }
     }
 
     return [...uniqueAlerts.values()];
 };
 
-// Get active users grouped by IMD district.
-const getActiveUserDistricts = async () => {
-    const result = await pool.query(`
-        SELECT
-            imd_district_id,
-            COUNT(*)::INTEGER AS user_count
-        FROM public.users
-        WHERE is_active = TRUE
-          AND imd_district_id IS NOT NULL
-          AND TRIM(imd_district_id::TEXT) <> ''
-          AND id=3
-        GROUP BY imd_district_id
-        ORDER BY imd_district_id
-    `);
+// =====================================================
+// VERIFY IMD DISTRICT RESPONSE
+// =====================================================
 
-    return result.rows;
+const validateImdDistrictResponse = (
+    response,
+    expectedDistrictName
+) => {
+    const records = collectRecords(response);
+
+    if (!records.length) {
+        return {
+            valid: false,
+            reason: "IMD returned an empty response."
+        };
+    }
+
+    const districtRecords = records.filter(record =>
+        record.State_District ||
+        record.District ||
+        record.district
+    );
+
+    if (!districtRecords.length) {
+        return {
+            valid: false,
+            reason: "IMD response does not contain a district name."
+        };
+    }
+
+    const expected = normalizeDistrict(expectedDistrictName);
+
+    const matched = districtRecords.some(record => {
+        const actual =
+            record.State_District ||
+            record.District ||
+            record.district;
+
+        return normalizeDistrict(actual) === expected;
+    });
+
+    if (!matched) {
+        const receivedDistricts = districtRecords.map(record =>
+            record.State_District ||
+            record.District ||
+            record.district
+        );
+
+        return {
+            valid: false,
+            reason: "IMD district does not match the user's district.",
+            receivedDistricts
+        };
+    }
+
+    return {
+        valid: true
+    };
 };
 
-// Insert one notification for each active user in the affected district.
-const insertDistrictNotification = async ({
+// =====================================================
+// GET ACTIVE FARMERS WITH COORDINATES
+// =====================================================
+
+const getActiveUsers = async () => {
+    const params = [];
+    let testCondition = "";
+
+    if (TEST_USER_ID !== null) {
+        params.push(TEST_USER_ID);
+        testCondition = `AND u.id = $${params.length}`;
+    }
+
+    const result = await pool.query(
+        `
+        SELECT
+            u.id AS user_id,
+            u.latitude,
+            u.longitude,
+            u.imd_district_id,
+            u.district_id,
+            d.name AS district_name,
+            s.name AS state_name
+        FROM public.users u
+        LEFT JOIN public.districts d
+            ON d.id = u.district_id
+        LEFT JOIN public.state s
+            ON s.id = u.state_id
+        WHERE u.is_active = TRUE
+          AND u.latitude IS NOT NULL
+          AND u.longitude IS NOT NULL
+          ${testCondition}
+        ORDER BY u.id
+        `,
+        params
+    );
+
+    return result.rows.filter(user =>
+        isValidCoordinates(user.latitude, user.longitude)
+    );
+};
+
+// =====================================================
+// GROUP USERS BY IMD DISTRICT
+// =====================================================
+
+const groupUsersByDistrict = (users) => {
+    const groups = new Map();
+
+    for (const user of users) {
+        const districtId = user.imd_district_id
+            ? String(user.imd_district_id).trim()
+            : "";
+
+        if (!districtId) {
+            continue;
+        }
+
+        const key = [
+            districtId,
+            normalizeDistrict(user.district_name)
+        ].join(":");
+
+        if (!groups.has(key)) {
+            groups.set(key, {
+                districtId,
+                districtName: user.district_name,
+                stateName: user.state_name,
+                users: []
+            });
+        }
+
+        groups.get(key).users.push(user);
+    }
+
+    return [...groups.values()];
+};
+
+// =====================================================
+// GROUP USERS BY COORDINATES
+// =====================================================
+
+const groupUsersByCoordinates = (users) => {
+    const groups = new Map();
+
+    for (const user of users) {
+        const latitude = Number(user.latitude);
+        const longitude = Number(user.longitude);
+
+        if (!isValidCoordinates(latitude, longitude)) {
+            continue;
+        }
+
+        const key = [
+            latitude.toFixed(COORDINATE_PRECISION),
+            longitude.toFixed(COORDINATE_PRECISION)
+        ].join("_");
+
+        if (!groups.has(key)) {
+            groups.set(key, {
+                latitude,
+                longitude,
+                userIds: [],
+                districtId: user.imd_district_id
+                    ? String(user.imd_district_id)
+                    : null
+            });
+        }
+
+        groups.get(key).userIds.push(user.user_id);
+    }
+
+    return [...groups.values()];
+};
+
+// =====================================================
+// CREATE EVENT KEY
+// =====================================================
+
+const createImdEventKey = (districtId, alert) => {
+    const hash = createHashValue(
+        alert.message.toLowerCase().replace(/\s+/g, " ").trim()
+    );
+
+    return `IMD:${districtId}:${alert.alertCode}:${hash}`;
+};
+
+const createOpenMeteoEventKey = ({
+    districtId,
+    latitude,
+    longitude,
+    alert
+}) => {
+    const date = new Date().toISOString().slice(0, 10);
+
+    const locationHash = createHashValue(
+        `${latitude.toFixed(2)}:${longitude.toFixed(2)}`
+    );
+
+    return [
+        "OPENMETEO",
+        districtId || "NO_DISTRICT",
+        locationHash,
+        alert.alertCode,
+        date
+    ].join(":");
+};
+
+// =====================================================
+// INSERT IMD NOTIFICATIONS
+// =====================================================
+
+const insertImdNotification = async ({
+    users,
     districtId,
     alert
 }) => {
-    const sourceEventKey = createEventKey(districtId, alert);
+    const userIds = users.map(user => user.user_id);
 
-    const query = `
+    if (!userIds.length) {
+        return {
+            notificationsCreated: 0
+        };
+    }
+
+    const sourceEventKey = createImdEventKey(
+        districtId,
+        alert
+    );
+
+    const metadata = {
+        alert_code: alert.alertCode,
+        alert_source: "IMD",
+        imd_district_id: String(districtId),
+        raw_imd_record: alert.rawRecord,
+        detected_at: new Date().toISOString()
+    };
+
+    const result = await pool.query(
+        `
         INSERT INTO public.notifications (
             user_id,
             notification_type,
@@ -220,34 +615,27 @@ const insertDistrictNotification = async ({
             $5,
             CURRENT_TIMESTAMP
         FROM public.users u
-        WHERE u.is_active = TRUE
-         AND u.imd_district_id::TEXT = $6::TEXT
+        WHERE u.id = ANY($6::BIGINT[])
+          AND u.is_active = TRUE
 
         ON CONFLICT (user_id, source_event_key)
         WHERE source_event_key IS NOT NULL
         DO NOTHING
 
         RETURNING id, user_id
-    `;
-
-    const metadata = {
-        alert_code: alert.alertCode,
-        alert_source: "IMD",
-        imd_district_id: String(districtId),
-        raw_imd_record: alert.rawRecord,
-        detected_at: new Date().toISOString()
-    };
-
-    const result = await pool.query(query, [
-        alert.priority,
-        alert.title,
-        alert.message,
-        JSON.stringify(metadata),
-        sourceEventKey,
-        String(districtId)
-    ]);
+        `,
+        [
+            alert.priority,
+            alert.title,
+            alert.message,
+            JSON.stringify(metadata),
+            sourceEventKey,
+            userIds
+        ]
+    );
 
     return {
+        source: "IMD",
         alertCode: alert.alertCode,
         districtId: String(districtId),
         notificationsCreated: result.rowCount,
@@ -255,106 +643,478 @@ const insertDistrictNotification = async ({
     };
 };
 
-// Main service called by controller or cron.
+// =====================================================
+// OPEN-METEO ALERT DETECTION
+// =====================================================
 
-export const processWeatherAlerts = async () => {
+const getOpenMeteoAlerts = (
+    currentResponse,
+    hourlyResponse
+) => {
+    const alerts = [];
 
-    const districts = await getActiveUserDistricts();
+    const current = currentResponse?.current || {};
+    const hourly = hourlyResponse?.hourly || {};
 
-    const summary = {
-        districtsFound: districts.length,
-        districtsChecked: 0,
-        alertsFound: 0,
-        notificationsCreated: 0,
-        errors: [],
-        results: []
+    const precipitation =
+        hourly.precipitation || [];
+
+    const probabilities =
+        hourly.precipitation_probability || [];
+
+    const weatherCodes =
+        hourly.weather_code || [];
+
+    const windSpeeds =
+        hourly.wind_speed_10m || [];
+
+    const maxRainfall = Math.max(
+        0,
+        ...precipitation
+            .map(Number)
+            .filter(Number.isFinite)
+    );
+
+    const maxProbability = Math.max(
+        0,
+        ...probabilities
+            .map(Number)
+            .filter(Number.isFinite)
+    );
+
+    // Heavy rainfall.
+    if (
+        maxRainfall >= RAIN_THRESHOLDS.heavy &&
+        maxProbability >= RAIN_THRESHOLDS.probability
+    ) {
+        alerts.push({
+            alertCode: "HEAVY_RAIN",
+            title: "Heavy Rain Alert",
+            priority: "high",
+            message:
+                `Heavy rainfall is forecast. ` +
+                `Maximum hourly precipitation: ${maxRainfall} mm. ` +
+                `Precipitation probability: ${maxProbability}%.`
+        });
+    } else if (
+        maxRainfall >= RAIN_THRESHOLDS.moderate &&
+        maxProbability >= RAIN_THRESHOLDS.probability
+    ) {
+        alerts.push({
+            alertCode: "MODERATE_RAIN",
+            title: "Rain Alert",
+            priority: "normal",
+            message:
+                `Rainfall is forecast. ` +
+                `Maximum hourly precipitation: ${maxRainfall} mm. ` +
+                `Precipitation probability: ${maxProbability}%.`
+        });
+    }
+
+    // WMO thunderstorm codes: 95, 96, 99.
+    const thunderstormCodes = [95, 96, 99];
+
+    const thunderstormForecast = weatherCodes.some(code =>
+        thunderstormCodes.includes(Number(code))
+    );
+
+    const currentThunderstorm = thunderstormCodes.includes(
+        Number(current.weather_code)
+    );
+
+    if (thunderstormForecast || currentThunderstorm) {
+        alerts.push({
+            alertCode: "THUNDERSTORM",
+            title: "Thunderstorm Alert",
+            priority: "high",
+            message:
+                "Thunderstorm conditions are forecast for your area. " +
+                "Please take necessary precautions."
+        });
+    }
+
+    // Wind speed is returned in km/h by default.
+    const maxWindSpeed = Math.max(
+        Number(current.wind_speed_10m) || 0,
+        ...windSpeeds
+            .map(Number)
+            .filter(Number.isFinite)
+    );
+
+    const currentWindGust =
+        Number(current.wind_gusts_10m) || 0;
+
+    if (
+        maxWindSpeed >= WIND_THRESHOLDS.speed ||
+        currentWindGust >= WIND_THRESHOLDS.gust
+    ) {
+        alerts.push({
+            alertCode: "STRONG_WIND",
+            title: "Strong Wind Alert",
+            priority: "high",
+            message:
+                `Strong winds are forecast. ` +
+                `Maximum wind speed: ${maxWindSpeed} km/h.`
+        });
+    }
+
+    return alerts;
+};
+
+// =====================================================
+// INSERT OPEN-METEO NOTIFICATIONS
+// =====================================================
+
+const insertOpenMeteoNotification = async ({
+    userIds,
+    districtId,
+    latitude,
+    longitude,
+    alert
+}) => {
+    if (!userIds.length) {
+        return {
+            notificationsCreated: 0
+        };
+    }
+
+    const sourceEventKey = createOpenMeteoEventKey({
+        districtId,
+        latitude,
+        longitude,
+        alert
+    });
+
+    const metadata = {
+        alert_code: alert.alertCode,
+        alert_source: "OPEN_METEO",
+        imd_district_id: districtId || null,
+        latitude,
+        longitude,
+        detected_at: new Date().toISOString()
     };
 
-    for (const district of districts) {
+    const result = await pool.query(
+        `
+        INSERT INTO public.notifications (
+            user_id,
+            notification_type,
+            category,
+            priority,
+            title,
+            message,
+            action_url,
+            metadata,
+            source_event_key,
+            created_at
+        )
+        SELECT
+            u.id,
+            'alert',
+            'weather',
+            $1,
+            $2,
+            $3,
+            '/weather',
+            $4::jsonb,
+            $5,
+            CURRENT_TIMESTAMP
+        FROM public.users u
+        WHERE u.id = ANY($6::BIGINT[])
+          AND u.is_active = TRUE
 
-        const districtId = String(district.imd_district_id);
+        ON CONFLICT (user_id, source_event_key)
+        WHERE source_event_key IS NOT NULL
+        DO NOTHING
 
+        RETURNING id, user_id
+        `,
+        [
+            alert.priority,
+            alert.title,
+            alert.message,
+            JSON.stringify(metadata),
+            sourceEventKey,
+            userIds
+        ]
+    );
+
+    return {
+        source: "OPEN_METEO",
+        alertCode: alert.alertCode,
+        districtId: districtId || null,
+        latitude,
+        longitude,
+        notificationsCreated: result.rowCount,
+        sourceEventKey
+    };
+};
+
+// =====================================================
+// PROCESS OPEN-METEO WEATHER FOR COORDINATE GROUPS
+// =====================================================
+
+const processOpenMeteoFallback = async (
+    users,
+    districtId = null
+) => {
+    const groups = groupUsersByCoordinates(users);
+
+    const summary = {
+        source: "OPEN_METEO",
+        coordinateGroupsChecked: 0,
+        alertsFound: 0,
+        notificationsCreated: 0,
+        errors: []
+    };
+
+    for (const group of groups) {
         try {
-
             console.log(
-                `Checking IMD Nowcast for district: ${districtId}`
+                "Fetching Open-Meteo weather:",
+                {
+                    latitude: group.latitude,
+                    longitude: group.longitude
+                }
             );
 
-            // Call only the working IMD Nowcast API.
-            const nowcastResponse = await getImdNowcast(districtId);
-            console.log(
-    "IMD NOWCAST RAW RESPONSE:",
-    JSON.stringify(nowcastResponse, null, 2)
-);
-            summary.districtsChecked++;
+            const coordinates = {
+                latitude: group.latitude,
+                longitude: group.longitude
+            };
 
-            console.log(
-                `IMD Nowcast response received for district ${districtId}`
-            );
+            const [
+                currentResponse,
+                hourlyResponse
+            ] = await Promise.all([
+                getCurrentWeather(coordinates),
+                getHourlyWeather(coordinates)
+            ]);
 
-            // Identify alerts from Nowcast response.
-            const alerts = getUniqueAlerts(
-                null,
-                nowcastResponse
+            summary.coordinateGroupsChecked++;
+
+            const alerts = getOpenMeteoAlerts(
+                currentResponse,
+                hourlyResponse
             );
 
             summary.alertsFound += alerts.length;
 
             console.log(
-                `District ${districtId}: ${alerts.length} alerts found`
+                `Open-Meteo alerts found: ${alerts.length}`
             );
 
-            // Insert notifications.
             for (const alert of alerts) {
-
-                try {
-
-                    const inserted = await insertDistrictNotification({
-                        districtId,
+                const inserted =
+                    await insertOpenMeteoNotification({
+                        userIds: group.userIds,
+                        districtId:
+                            districtId || group.districtId,
+                        latitude: group.latitude,
+                        longitude: group.longitude,
                         alert
                     });
+
+                summary.notificationsCreated +=
+                    inserted.notificationsCreated || 0;
+            }
+
+        } catch (error) {
+            console.error(
+                "Open-Meteo processing failed:",
+                error.message
+            );
+
+            summary.errors.push({
+                latitude: group.latitude,
+                longitude: group.longitude,
+                message: error.message
+            });
+        }
+    }
+
+    return summary;
+};
+
+// =====================================================
+// MAIN WEATHER ALERT PROCESSING
+// =====================================================
+
+export const processWeatherAlerts = async () => {
+    const users = await getActiveUsers();
+
+    const summary = {
+        usersFound: users.length,
+        districtsFound: 0,
+        districtsChecked: 0,
+        imdAlertsFound: 0,
+        openMeteoAlertsFound: 0,
+        notificationsCreated: 0,
+        fallbackDistricts: 0,
+        coordinateGroupsChecked: 0,
+        errors: [],
+        results: []
+    };
+
+    if (!users.length) {
+        console.log(
+            "No active users with valid coordinates found."
+        );
+
+        return summary;
+    }
+
+    // Group users with an IMD district ID.
+    const districtGroups = groupUsersByDistrict(users);
+
+    summary.districtsFound = districtGroups.length;
+
+    // Track users already handled by an IMD district group.
+    const imdProcessedUserIds = new Set();
+
+    for (const district of districtGroups) {
+        const districtId = district.districtId;
+
+        console.log(
+            `Checking IMD Nowcast for district ${districtId}:`,
+            district.districtName
+        );
+
+        try {
+            const nowcastResponse =
+                await getImdNowcast(districtId);
+
+            // Validate returned district name against the
+            // farmer's actual local district.
+            const validation = validateImdDistrictResponse(
+                nowcastResponse,
+                district.districtName
+            );
+
+            if (!validation.valid) {
+                throw new Error(validation.reason);
+            }
+
+            summary.districtsChecked++;
+
+            const alerts = getUniqueAlerts(nowcastResponse);
+
+            summary.imdAlertsFound += alerts.length;
+
+            console.log(
+                `IMD district ${districtId}: ${alerts.length} alerts found`
+            );
+
+            // Mark these users as handled by IMD.
+            for (const user of district.users) {
+                imdProcessedUserIds.add(user.user_id);
+            }
+
+            // Insert IMD notifications.
+            for (const alert of alerts) {
+                try {
+                    const inserted =
+                        await insertImdNotification({
+                            users: district.users,
+                            districtId,
+                            alert
+                        });
 
                     summary.notificationsCreated +=
                         inserted.notificationsCreated || 0;
 
                     summary.results.push(inserted);
 
-                } catch (notificationError) {
-
-                    console.error(
-                        `Notification insertion failed for district ${districtId}:`,
-                        notificationError.message
-                    );
-
+                } catch (error) {
                     summary.errors.push({
                         districtId,
-                        endpoint: "notification-insert",
+                        source: "IMD",
                         alertCode: alert.alertCode,
-                        message: notificationError.message
+                        message: error.message
                     });
                 }
             }
 
-        } catch (error) {
-
+        } catch (imdError) {
             console.error(
-                `Weather Nowcast processing failed for district ${districtId}:`,
-                error.message
+                `IMD unavailable or district mismatch for ${districtId}:`,
+                imdError.message
             );
 
-            summary.errors.push({
-                districtId,
-                endpoint: "districtnowcast",
-                message: error.message
-            });
+            summary.fallbackDistricts++;
+
+            // IMD failed or returned the wrong district.
+            // Use coordinates for these farmers.
+            const fallbackResult =
+                await processOpenMeteoFallback(
+                    district.users,
+                    districtId
+                );
+
+            summary.coordinateGroupsChecked +=
+                fallbackResult.coordinateGroupsChecked;
+
+            summary.openMeteoAlertsFound +=
+                fallbackResult.alertsFound;
+
+            summary.notificationsCreated +=
+                fallbackResult.notificationsCreated;
+
+            summary.errors.push(
+                ...fallbackResult.errors.map(error => ({
+                    districtId,
+                    source: "OPEN_METEO",
+                    ...error
+                }))
+            );
+
+            summary.results.push(fallbackResult);
+
+            // Mark users as handled so they are not processed
+            // again in the no-IMD-ID group.
+            for (const user of district.users) {
+                imdProcessedUserIds.add(user.user_id);
+            }
         }
+    }
+
+    // Users without an IMD district ID also receive
+    // coordinate-based weather monitoring.
+    const usersWithoutImdMapping = users.filter(user =>
+        !user.imd_district_id ||
+        !String(user.imd_district_id).trim()
+    );
+
+    if (usersWithoutImdMapping.length > 0) {
+        console.log(
+            `Processing ${usersWithoutImdMapping.length} users without IMD mapping using Open-Meteo.`
+        );
+
+        const fallbackResult =
+            await processOpenMeteoFallback(
+                usersWithoutImdMapping
+            );
+
+        summary.coordinateGroupsChecked +=
+            fallbackResult.coordinateGroupsChecked;
+
+        summary.openMeteoAlertsFound +=
+            fallbackResult.alertsFound;
+
+        summary.notificationsCreated +=
+            fallbackResult.notificationsCreated;
+
+        summary.errors.push(
+            ...fallbackResult.errors
+        );
+
+        summary.results.push(fallbackResult);
     }
 
     console.log(
         "Weather alert processing summary:",
-        summary
+        JSON.stringify(summary, null, 2)
     );
 
     return summary;
 };
-
