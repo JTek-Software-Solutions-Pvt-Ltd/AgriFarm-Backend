@@ -1,7 +1,9 @@
 import pool from "../../config/db.js";
 
-const IMD_BASE_URL =
-    process.env.IMD_BASE_URL || "https://api.imd.gov.in/api/v1";
+const IMD_BASE_URL = (
+    process.env.IMD_BASE_URL ||
+    "https://api.imd.gov.in/api/v1"
+).replace(/\/+$/, "");
 
 const IMD_TOKEN_URL =
     "https://api.imd.gov.in/api/oauth/token.php";
@@ -185,7 +187,12 @@ export const fetchImdData = async (endpoint, params = {}) => {
                 );
                 continue;
             }
-console.log("ashis===="+response);
+console.log("IMD API Response:", {
+    endpoint,
+    url: url.toString(),
+    status: response.status,
+    statusText: response.statusText
+});
             // Handle other unsuccessful responses
             if (!response.ok) {
                 console.error("IMD API error:", {
