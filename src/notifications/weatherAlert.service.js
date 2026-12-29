@@ -279,21 +279,39 @@ export const processWeatherAlerts = async () => {
             );
 
             // Call both APIs independently.
-            const responses = await Promise.allSettled([
-                getImdWarnings(districtId),
-                getImdNowcast(districtId)
-            ]);
-console.log("&&&&&&&"+getImdWarnings("108"));
-console.log("@@@@@@@@@@@@@@@=="+getImdNowcast("108"));
-            const warningResponse =
-                responses[0].status === "fulfilled"
-                    ? responses[0].value
-                    : null;
+           const responses = await Promise.allSettled([
+    getImdWarnings(districtId),
+    getImdNowcast(districtId)
+]);
 
-            const nowcastResponse =
-                responses[1].status === "fulfilled"
-                    ? responses[1].value
-                    : null;
+const warningResponse =
+    responses[0].status === "fulfilled"
+        ? responses[0].value
+        : null;
+
+const nowcastResponse =
+    responses[1].status === "fulfilled"
+        ? responses[1].value
+        : null;
+
+// Log actual API responses
+console.log("========== IMD WARNING RESPONSE ==========");
+console.dir(warningResponse, { depth: null });
+
+console.log("========== IMD NOWCAST RESPONSE ==========");
+console.dir(nowcastResponse, { depth: null });
+
+// Log API errors
+if (responses[0].status === "rejected") {
+    console.error("IMD Warning API Error:", responses[0].reason);
+}
+
+if (responses[1].status === "rejected") {
+    console.error("IMD Nowcast API Error:", responses[1].reason);
+}
+           
+
+            
 
             const warningsFailed =
                 responses[0].status === "rejected";
