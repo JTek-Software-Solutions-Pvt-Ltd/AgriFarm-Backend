@@ -70,6 +70,7 @@ const getImdAccessToken = async (forceRefresh = false) => {
             }
 
             accessToken = data.access_token;
+            
             console.log('accesstoken==='+accessToken);
             tokenType = data.token_type || "Bearer";
 
