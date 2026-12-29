@@ -294,22 +294,7 @@ const nowcastResponse =
         ? responses[1].value
         : null;
 
-// Log actual API responses
-console.log("========== IMD WARNING RESPONSE ==========");
-console.dir(warningResponse, { depth: null });
-
-console.log("========== IMD NOWCAST RESPONSE ==========");
-console.dir(nowcastResponse, { depth: null });
-
-// Log API errors
-if (responses[0].status === "rejected") {
-    console.error("IMD Warning API Error:", responses[0].reason);
-}
-
-if (responses[1].status === "rejected") {
-    console.error("IMD Nowcast API Error:", responses[1].reason);
-}
-           
+          
 const allWarnings = await getImdWarnings();
 
 console.log("========== ALL DISTRICT WARNINGS ==========");
