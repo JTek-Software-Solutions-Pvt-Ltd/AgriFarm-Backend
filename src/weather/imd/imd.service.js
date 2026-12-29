@@ -23,6 +23,7 @@ const getImdAccessToken = async (forceRefresh = false) => {
         accessToken &&
         Date.now() < tokenExpiresAt
     ) {
+        console.log('accesstoken==='+accessToken);
         return accessToken;
     }
 
