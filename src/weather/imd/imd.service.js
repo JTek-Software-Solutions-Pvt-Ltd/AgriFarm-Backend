@@ -185,7 +185,7 @@ export const fetchImdData = async (endpoint, params = {}) => {
                 );
                 continue;
             }
-alert("ashis===="+response);
+console.log("ashis===="+response);
             // Handle other unsuccessful responses
             if (!response.ok) {
                 console.error("IMD API error:", {
