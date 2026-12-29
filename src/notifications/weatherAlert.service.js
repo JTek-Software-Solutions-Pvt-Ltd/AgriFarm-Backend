@@ -284,7 +284,7 @@ export const processWeatherAlerts = async () => {
                 getImdNowcast(districtId)
             ]);
 console.log(getImdWarnings("108"));
-console.log("=========="+getImdNowcast("108"));
+console.log("@@@@@@@@@@@@@@@=="+getImdNowcast("108"));
             const warningResponse =
                 responses[0].status === "fulfilled"
                     ? responses[0].value
