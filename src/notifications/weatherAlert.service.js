@@ -220,11 +220,7 @@ const insertDistrictNotification = async ({
             CURRENT_TIMESTAMP
         FROM public.users u
         WHERE u.is_active = TRUE
-            AND u.imd_district_id = $6
-            AND u.latitude IS NOT NULL
-            AND u.longitude IS NOT NULL
-            AND u.latitude BETWEEN -90 AND 90
-            AND u.longitude BETWEEN -180 AND 180
+         AND u.imd_district_id::TEXT = $6::TEXT
 
         ON CONFLICT (user_id, source_event_key)
         WHERE source_event_key IS NOT NULL
@@ -260,6 +256,7 @@ const insertDistrictNotification = async ({
 
 // Main service called by controller or cron.
 export const processWeatherAlerts = async () => {
+
     const districts = await getActiveUserDistricts();
 
     const summary = {
@@ -272,18 +269,66 @@ export const processWeatherAlerts = async () => {
     };
 
     for (const district of districts) {
+
         const districtId = String(district.imd_district_id);
 
         try {
-            // One IMD request per district, not per user.
-            const [warningResponse, nowcastResponse] =
-                await Promise.all([
-                    getImdWarnings(districtId),
-                    getImdNowcast(districtId)
-                ]);
 
+            console.log(
+                `Checking IMD weather alerts for district: ${districtId}`
+            );
+
+            // Call both APIs independently.
+            const responses = await Promise.allSettled([
+                getImdWarnings(districtId),
+                getImdNowcast(districtId)
+            ]);
+
+            const warningResponse =
+                responses[0].status === "fulfilled"
+                    ? responses[0].value
+                    : null;
+
+            const nowcastResponse =
+                responses[1].status === "fulfilled"
+                    ? responses[1].value
+                    : null;
+
+            const warningsFailed =
+                responses[0].status === "rejected";
+
+            const nowcastFailed =
+                responses[1].status === "rejected";
+
+            // Both APIs failed.
+            if (warningsFailed && nowcastFailed) {
+
+                throw new Error(
+                    `Warnings API: ${responses[0].reason?.message}; ` +
+                    `Nowcast API: ${responses[1].reason?.message}`
+                );
+            }
+
+            // At least one API responded successfully.
             summary.districtsChecked++;
 
+            if (warningsFailed) {
+                summary.errors.push({
+                    districtId,
+                    endpoint: "districtwarning",
+                    message: responses[0].reason?.message
+                });
+            }
+
+            if (nowcastFailed) {
+                summary.errors.push({
+                    districtId,
+                    endpoint: "districtnowcast",
+                    message: responses[1].reason?.message
+                });
+            }
+
+            // Identify alerts from available responses.
             const alerts = getUniqueAlerts(
                 warningResponse,
                 nowcastResponse
@@ -291,7 +336,12 @@ export const processWeatherAlerts = async () => {
 
             summary.alertsFound += alerts.length;
 
+            console.log(
+                `District ${districtId}: ${alerts.length} alerts found`
+            );
+
             for (const alert of alerts) {
+
                 const inserted = await insertDistrictNotification({
                     districtId,
                     alert
@@ -304,8 +354,9 @@ export const processWeatherAlerts = async () => {
             }
 
         } catch (error) {
+
             console.error(
-                `Weather alert processing failed for IMD district ${districtId}:`,
+                `Weather alert processing failed for district ${districtId}:`,
                 error.message
             );
 
