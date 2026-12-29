@@ -277,80 +277,21 @@ export const processWeatherAlerts = async () => {
         try {
 
             console.log(
-                `Checking IMD weather alerts for district: ${districtId}`
+                `Checking IMD Nowcast for district: ${districtId}`
             );
 
-            // Call both IMD APIs independently.
-            const responses = await Promise.allSettled([
-                getImdWarnings(districtId),
-                getImdNowcast(districtId)
-            ]);
-
-            // Identify API failures.
-            const warningsFailed =
-                responses[0].status === "rejected";
-
-            const nowcastFailed =
-                responses[1].status === "rejected";
-
-            // Get successful API responses.
-            const warningResponse = warningsFailed
-                ? null
-                : responses[0].value;
-
-            const nowcastResponse = nowcastFailed
-                ? null
-                : responses[1].value;
-
-            console.log(`District ${districtId} API status:`, {
-                districtwarning: warningsFailed ? "FAILED" : "SUCCESS",
-                districtnowcast: nowcastFailed ? "FAILED" : "SUCCESS"
-            });
-
-            // Record District Warning API error.
-            if (warningsFailed) {
-
-                console.error(
-                    `District Warning API failed for ${districtId}:`,
-                    responses[0].reason?.message
-                );
-
-                summary.errors.push({
-                    districtId,
-                    endpoint: "districtwarning",
-                    message: responses[0].reason?.message ||
-                        "District Warning API failed"
-                });
-            }
-
-            // Record District Nowcast API error.
-            if (nowcastFailed) {
-
-                console.error(
-                    `District Nowcast API failed for ${districtId}:`,
-                    responses[1].reason?.message
-                );
-
-                summary.errors.push({
-                    districtId,
-                    endpoint: "districtnowcast",
-                    message: responses[1].reason?.message ||
-                        "District Nowcast API failed"
-                });
-            }
-
-            // Continue only if at least one API succeeds.
-            if (warningsFailed && nowcastFailed) {
-                throw new Error(
-                    "Both IMD Warning and Nowcast APIs failed."
-                );
-            }
+            // Call only the working IMD Nowcast API.
+            const nowcastResponse = await getImdNowcast(districtId);
 
             summary.districtsChecked++;
 
-            // Identify alerts from available API responses.
+            console.log(
+                `IMD Nowcast response received for district ${districtId}`
+            );
+
+            // Identify alerts from Nowcast response.
             const alerts = getUniqueAlerts(
-                warningResponse,
+                null,
                 nowcastResponse
             );
 
@@ -360,7 +301,7 @@ export const processWeatherAlerts = async () => {
                 `District ${districtId}: ${alerts.length} alerts found`
             );
 
-            // Insert notifications for identified alerts.
+            // Insert notifications.
             for (const alert of alerts) {
 
                 try {
@@ -394,18 +335,22 @@ export const processWeatherAlerts = async () => {
         } catch (error) {
 
             console.error(
-                `Weather alert processing failed for district ${districtId}:`,
+                `Weather Nowcast processing failed for district ${districtId}:`,
                 error.message
             );
 
             summary.errors.push({
                 districtId,
+                endpoint: "districtnowcast",
                 message: error.message
             });
         }
     }
 
-    console.log("Weather alert processing summary:", summary);
+    console.log(
+        "Weather alert processing summary:",
+        summary
+    );
 
     return summary;
 };
