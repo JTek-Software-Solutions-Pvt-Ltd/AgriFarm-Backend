@@ -180,6 +180,7 @@ const getActiveUserDistricts = async () => {
         WHERE is_active = TRUE
           AND imd_district_id IS NOT NULL
           AND TRIM(imd_district_id::TEXT) <> ''
+          AND id=3
         GROUP BY imd_district_id
         ORDER BY imd_district_id
     `);
