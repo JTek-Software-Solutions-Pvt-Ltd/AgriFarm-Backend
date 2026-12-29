@@ -282,7 +282,10 @@ export const processWeatherAlerts = async () => {
 
             // Call only the working IMD Nowcast API.
             const nowcastResponse = await getImdNowcast(districtId);
-
+            console.log(
+    "IMD NOWCAST RAW RESPONSE:",
+    JSON.stringify(nowcastResponse, null, 2)
+);
             summary.districtsChecked++;
 
             console.log(
