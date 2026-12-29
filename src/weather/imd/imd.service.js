@@ -23,7 +23,7 @@ const getImdAccessToken = async (forceRefresh = false) => {
         accessToken &&
         Date.now() < tokenExpiresAt
     ) {
-        console.log('accesstoken==='+accessToken);
+        
         return accessToken;
     }
 
@@ -70,6 +70,7 @@ const getImdAccessToken = async (forceRefresh = false) => {
             }
 
             accessToken = data.access_token;
+            console.log('accesstoken==='+accessToken);
             tokenType = data.token_type || "Bearer";
 
             const expiresIn = Number(data.expires_in);
