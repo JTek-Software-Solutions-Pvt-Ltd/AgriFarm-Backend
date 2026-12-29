@@ -69,7 +69,9 @@ export const updateCrop = async (cropId, cropData) => {
     return result.rows[0];
 };
 
+
 export const saveUserFarmingDetails = async (userId, input = {}) => {
+    const client = await pool.connect();
 
     const allowedFields = [
         "crop_variety",
@@ -98,266 +100,303 @@ export const saveUserFarmingDetails = async (userId, input = {}) => {
         throw error;
     };
 
-    // 1. Validate authenticated user
-    if (!Number.isInteger(userIdNumber) || userIdNumber <= 0) {
-        throwError("Unauthorized user.", 401);
-    }
+    try {
+        await client.query("BEGIN");
 
-    // 2. Validate farm_id
-    if (!Number.isInteger(farmId) || farmId <= 0) {
-        throwError("Valid farm_id is required.");
-    }
-
-    // 3. Validate crop_id
-    if (!Number.isInteger(cropId) || cropId <= 0) {
-        throwError("Valid crop_id is required.");
-    }
-
-    // 4. Check whether user exists
-    const userResult = await pool.query(
-        `SELECT id
-         FROM public.users
-         WHERE id = $1
-         LIMIT 1`,
-        [userIdNumber]
-    );
-
-    if (userResult.rows.length === 0) {
-        throwError("User not found.", 404);
-    }
-
-    // 5. Check whether farm belongs to this user and is active
-    const farmResult = await pool.query(
-        `SELECT id
-         FROM public.farm
-         WHERE id = $1
-           AND user_id = $2
-           AND farm_status = 1
-         LIMIT 1`,
-        [farmId, userIdNumber]
-    );
-
-    if (farmResult.rows.length === 0) {
-        throwError(
-            "Invalid farm_id. Farm not found or does not belong to this user."
-        );
-    }
-
-    // 6. Validate crop-wise whole-number holding
-    if (
-        input.farm_holding !== undefined &&
-        input.farm_holding !== null
-    ) {
-        const farmHolding = Number(input.farm_holding);
-
-        if (!Number.isInteger(farmHolding) || farmHolding < 0) {
-            throwError(
-                "farm_holding must be a non-negative integer."
-            );
+        // 1. Validate authenticated user
+        if (!Number.isInteger(userIdNumber) || userIdNumber <= 0) {
+            throwError("Unauthorized user.", 401);
         }
-    }
 
-    // 7. Validate crop-wise fractional holding (0-99)
-    if (
-        input.farm_holding_decimal !== undefined &&
-        input.farm_holding_decimal !== null
-    ) {
-        const farmHoldingDecimal = Number(
-            input.farm_holding_decimal
+        // 2. Validate farm_id
+        if (!Number.isInteger(farmId) || farmId <= 0) {
+            throwError("Valid farm_id is required.");
+        }
+
+        // 3. Validate crop_id
+        if (!Number.isInteger(cropId) || cropId <= 0) {
+            throwError("Valid crop_id is required.");
+        }
+
+        // 4. Check whether user exists
+        const userResult = await client.query(
+            `SELECT id
+             FROM public.users
+             WHERE id = $1
+             LIMIT 1`,
+            [userIdNumber]
         );
 
-        if (
-            !Number.isInteger(farmHoldingDecimal) ||
-            farmHoldingDecimal < 0 ||
-            farmHoldingDecimal > 99
-        ) {
-            throwError(
-                "farm_holding_decimal must be an integer between 0 and 99."
-            );
-        }
-    }
-
-    // 8. Validate agriculture_year
-    if (
-        input.agriculture_year !== undefined &&
-        input.agriculture_year !== null
-    ) {
-        const agricultureYear = String(input.agriculture_year).trim();
-
-        if (!/^(\d{4})-(\d{2})$/.test(agricultureYear)) {
-            throwError(
-                "Valid agriculture_year is required (e.g. 2026-27)."
-            );
+        if (userResult.rows.length === 0) {
+            throwError("User not found.", 404);
         }
 
-        const [startYear, endYear] = agricultureYear
-            .split("-")
-            .map(Number);
-
-        if (endYear !== (startYear + 1) % 100) {
-            throwError(
-                "Invalid agriculture_year. Expected consecutive years."
-            );
-        }
-    }
-
-    // 9. Validate season
-    if (input.season !== undefined && input.season !== null) {
-        const season = String(input.season).trim().toLowerCase();
-        
-    }
-
-    // 10. Validate primary_crop
-    if (input.primary_crop !== undefined && input.primary_crop !== null) {
-        const primaryCrop = Number(input.primary_crop);
-
-        if (![0, 1].includes(primaryCrop)) {
-            throwError("primary_crop must be either 0 or 1.");
-        }
-    }
-
-    // 11. Validate crop_category
-    if (
-        input.crop_category !== undefined &&
-        input.crop_category !== null
-    ) {
-        if (
-            typeof input.crop_category !== "string" ||
-            !input.crop_category.trim()
-        ) {
-            throwError("Valid crop_category is required.");
-        }
-    }
-
-    // 12. Identify fields supplied by the request
-    const suppliedFields = allowedFields.filter(
-        field =>
-            Object.prototype.hasOwnProperty.call(input, field) &&
-            input[field] !== undefined
-    );
-
-    // 13. Convert supplied values
-    const convertedValues = suppliedFields.map(field => {
-        const value = input[field];
-
-        if (value === null) {
-            return null;
-        }
-
-        if (
-            field === "primary_crop" ||
-            field === "farm_holding" ||
-            field === "farm_holding_decimal"
-        ) {
-            return Number(value);
-        }
-
-        if (field === "agriculture_year") {
-            return String(value).trim();
-        }
-
-        if (field === "season") {
-            return String(value).trim().toLowerCase();
-        }
-
-        if (field === "crop_category") {
-            return String(value).trim();
-        }
-
-        return value;
-    });
-
-    // 14. Check whether an ACTIVE farming record already exists
-    const existingResult = await pool.query(
-        `SELECT id
-         FROM public.user_farming_details
-         WHERE user_id = $1
-           AND crop_id = $2
-           AND farming_status = 1
-         LIMIT 1`,
-        [userIdNumber, cropId]
-    );
-
-    let result;
-
-    if (existingResult.rows.length > 0) {
-
-        // 15. Update existing ACTIVE record only
-        const existingId = existingResult.rows[0].id;
-
-        const updateFields = [
-            "farm_id = $2",
-            ...suppliedFields.map(
-                (field, index) => `${field} = $${index + 3}`
-            ),
-            "updated_at = CURRENT_TIMESTAMP"
-        ];
-
-        const updateValues = [
-            existingId,
-            farmId,
-            ...convertedValues,
-            userIdNumber
-        ];
-
-        const userIdPlaceholder = updateValues.length;
-
-        const updateQuery = `
-            UPDATE public.user_farming_details
-            SET ${updateFields.join(", ")}
-            WHERE id = $1
-              AND user_id = $${userIdPlaceholder}
-              AND farming_status = 1
-            RETURNING *
-        `;
-
-        result = await pool.query(updateQuery, updateValues);
-
-        if (result.rows.length === 0) {
-            throwError(
-                "Active farming details could not be updated. Please try again.",
-                409
-            );
-        }
-
-    } else {
-
-        // 16. No ACTIVE record found.
-        // Insert a new record without modifying deleted records.
-
-        const columns = [
-            "user_id",
-            "farm_id",
-            "crop_id",
-            ...suppliedFields,
-            "farming_status"
-        ];
-
-        const insertValues = [
-            userIdNumber,
-            farmId,
-            cropId,
-            ...convertedValues,
-            1
-        ];
-
-        const placeholders = insertValues.map(
-            (_, index) => `$${index + 1}`
+        // 5. Check farm ownership and active status.
+        // Lock the farm row to serialize primary-crop changes.
+        const farmResult = await client.query(
+            `SELECT id
+             FROM public.farm
+             WHERE id = $1
+               AND user_id = $2
+               AND farm_status = 1
+             FOR UPDATE`,
+            [farmId, userIdNumber]
         );
 
-        const insertQuery = `
-            INSERT INTO public.user_farming_details (
-                ${columns.join(", ")}
-            )
-            VALUES (${placeholders.join(", ")})
-            RETURNING *
-        `;
+        if (farmResult.rows.length === 0) {
+            throwError(
+                "Invalid farm_id. Farm not found or does not belong to this user."
+            );
+        }
 
-        result = await pool.query(insertQuery, insertValues);
+        // 6. Validate crop-wise whole-number holding
+        if (
+            input.farm_holding !== undefined &&
+            input.farm_holding !== null
+        ) {
+            const farmHolding = Number(input.farm_holding);
+
+            if (!Number.isInteger(farmHolding) || farmHolding < 0) {
+                throwError(
+                    "farm_holding must be a non-negative integer."
+                );
+            }
+        }
+
+        // 7. Validate crop-wise fractional holding (0-99)
+        if (
+            input.farm_holding_decimal !== undefined &&
+            input.farm_holding_decimal !== null
+        ) {
+            const farmHoldingDecimal = Number(
+                input.farm_holding_decimal
+            );
+
+            if (
+                !Number.isInteger(farmHoldingDecimal) ||
+                farmHoldingDecimal < 0 ||
+                farmHoldingDecimal > 99
+            ) {
+                throwError(
+                    "farm_holding_decimal must be an integer between 0 and 99."
+                );
+            }
+        }
+
+        // 8. Validate agriculture_year
+        if (
+            input.agriculture_year !== undefined &&
+            input.agriculture_year !== null
+        ) {
+            const agricultureYear = String(
+                input.agriculture_year
+            ).trim();
+
+            if (!/^(\d{4})-(\d{2})$/.test(agricultureYear)) {
+                throwError(
+                    "Valid agriculture_year is required (e.g. 2026-27)."
+                );
+            }
+
+            const [startYear, endYear] = agricultureYear
+                .split("-")
+                .map(Number);
+
+            if (endYear !== (startYear + 1) % 100) {
+                throwError(
+                    "Invalid agriculture_year. Expected consecutive years."
+                );
+            }
+        }
+
+        // 9. Validate primary_crop
+        if (
+            input.primary_crop !== undefined &&
+            input.primary_crop !== null
+        ) {
+            const primaryCrop = Number(input.primary_crop);
+
+            if (![0, 1].includes(primaryCrop)) {
+                throwError(
+                    "primary_crop must be either 0 or 1."
+                );
+            }
+        }
+
+        // 10. Validate crop_category
+        if (
+            input.crop_category !== undefined &&
+            input.crop_category !== null
+        ) {
+            if (
+                typeof input.crop_category !== "string" ||
+                !input.crop_category.trim()
+            ) {
+                throwError("Valid crop_category is required.");
+            }
+        }
+
+        // 11. Identify fields supplied by the request
+        const suppliedFields = allowedFields.filter(
+            field =>
+                Object.prototype.hasOwnProperty.call(input, field) &&
+                input[field] !== undefined
+        );
+
+        // 12. Convert supplied values
+        const convertedValues = suppliedFields.map(field => {
+            const value = input[field];
+
+            if (value === null) {
+                return null;
+            }
+
+            if (
+                field === "primary_crop" ||
+                field === "farm_holding" ||
+                field === "farm_holding_decimal"
+            ) {
+                return Number(value);
+            }
+
+            if (field === "agriculture_year") {
+                return String(value).trim();
+            }
+
+            if (field === "season") {
+                const season = String(value).trim();
+                return season ? season.toLowerCase() : null;
+            }
+
+            if (field === "crop_category") {
+                return String(value).trim();
+            }
+
+            return value;
+        });
+
+        // 13. Check whether an ACTIVE farming record already exists
+        const existingResult = await client.query(
+            `SELECT id
+             FROM public.user_farming_details
+             WHERE user_id = $1
+               AND crop_id = $2
+               AND farming_status = 1
+             LIMIT 1
+             FOR UPDATE`,
+            [userIdNumber, cropId]
+        );
+
+        let result;
+
+        // 14. If current crop is selected as primary,
+        // reset other active crops on the same farm.
+        if (Number(input.primary_crop) === 1) {
+            await client.query(
+                `UPDATE public.user_farming_details
+                 SET primary_crop = 0,
+                     updated_at = CURRENT_TIMESTAMP
+                 WHERE user_id = $1
+                   AND farm_id = $2
+                   AND farming_status = 1
+                   AND primary_crop = 1
+                   AND crop_id <> $3`,
+                [userIdNumber, farmId, cropId]
+            );
+        }
+
+        if (existingResult.rows.length > 0) {
+            // 15. Update existing ACTIVE record
+            const existingId = existingResult.rows[0].id;
+
+            const updateFields = [
+                "farm_id = $2",
+                ...suppliedFields.map(
+                    (field, index) => `${field} = $${index + 3}`
+                ),
+                "updated_at = CURRENT_TIMESTAMP"
+            ];
+
+            const updateValues = [
+                existingId,
+                farmId,
+                ...convertedValues,
+                userIdNumber
+            ];
+
+            const userIdPlaceholder = updateValues.length;
+
+            const updateQuery = `
+                UPDATE public.user_farming_details
+                SET ${updateFields.join(", ")}
+                WHERE id = $1
+                  AND user_id = $${userIdPlaceholder}
+                  AND farming_status = 1
+                RETURNING *
+            `;
+
+            result = await client.query(
+                updateQuery,
+                updateValues
+            );
+
+            if (result.rows.length === 0) {
+                throwError(
+                    "Active farming details could not be updated. Please try again.",
+                    409
+                );
+            }
+
+        } else {
+            // 16. Insert new record without modifying deleted records
+            const columns = [
+                "user_id",
+                "farm_id",
+                "crop_id",
+                ...suppliedFields,
+                "farming_status"
+            ];
+
+            const insertValues = [
+                userIdNumber,
+                farmId,
+                cropId,
+                ...convertedValues,
+                1
+            ];
+
+            const placeholders = insertValues.map(
+                (_, index) => `$${index + 1}`
+            );
+
+            const insertQuery = `
+                INSERT INTO public.user_farming_details (
+                    ${columns.join(", ")}
+                )
+                VALUES (${placeholders.join(", ")})
+                RETURNING *
+            `;
+
+            result = await client.query(
+                insertQuery,
+                insertValues
+            );
+        }
+
+        // 17. Commit transaction
+        await client.query("COMMIT");
+
+        return result.rows[0];
+
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+
+    } finally {
+        client.release();
     }
-
-    return result.rows[0];
 };
+
 
 export const updateUserFarmingDetails = async (
     userId,
