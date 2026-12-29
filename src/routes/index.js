@@ -6,6 +6,7 @@ import locationRoutes from "../location/location.routes.js"
 import cropCalendarRoutes from "../cropCalendar/cropCalendar.routes.js";
 import mandiRoutes from "../mandi/mandi.routes.js";
 import notificationRoutes from "../notifications/notification.routes.js";
+import weatherAlertRoutes from "../notifications/weatherAlert.routes.js";
 
 export const registerRoutes = (app) => {
 
@@ -16,5 +17,6 @@ export const registerRoutes = (app) => {
     app.use("/api/location", locationRoutes);
     app.use("/api/cropCalendar", cropCalendarRoutes);
     app.use("/api/mandi", mandiRoutes);
-    app.use("/api/notifications", notificationRoutes);
+    app.use("/api/notifications/weather-alert", weatherAlertRoutes);
+    app.use("/api/notifications", notificationRoutes);    
 };

@@ -397,7 +397,7 @@ export const notificationPaths = {
         delete: {
             tags: ["Notifications"],
             summary: "Deactivate device token",
-            security: auth,
+            security: [],
             requestBody: {
                 required: true,
                 content: {
@@ -414,6 +414,42 @@ export const notificationPaths = {
                     "CommonResponseDTO"
                 ),
                 ...errorResponses
+            }
+        }
+    },
+    "/api/notifications/weather-alert/process": {
+        post: {
+            tags: ["Notifications"],
+            summary: "Process IMD weather alerts",
+            description: "Fetches IMD district warnings and nowcast data, identifies weather alerts and creates notifications for affected active users.",
+            security: [],
+
+            responses: {
+                200: {
+                    description: "Weather alert processing completed successfully.",
+                    content: {
+                        "application/json": {
+                            schema: {
+                                $ref: "#/components/schemas/WeatherAlertProcessResponseDTO"
+                            }
+                        }
+                    }
+                },
+
+                401: {
+                    description: "Unauthorized"
+                },
+
+                500: {
+                    description: "Internal server error",
+                    content: {
+                        "application/json": {
+                            schema: {
+                                $ref: "#/components/schemas/WeatherAlertErrorDTO"
+                            }
+                        }
+                    }
+                }
             }
         }
     }
