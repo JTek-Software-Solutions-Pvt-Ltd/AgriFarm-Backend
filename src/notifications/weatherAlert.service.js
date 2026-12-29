@@ -310,7 +310,19 @@ if (responses[1].status === "rejected") {
     console.error("IMD Nowcast API Error:", responses[1].reason);
 }
            
+const allWarnings = await getImdWarnings();
 
+console.log("========== ALL DISTRICT WARNINGS ==========");
+console.dir(allWarnings, { depth: null });
+
+const districtWarning = Array.isArray(allWarnings)
+    ? allWarnings.find(
+        item => String(item.Obj_id) === String(districtId)
+      )
+    : null;
+
+console.log("========== MATCHED DISTRICT WARNING ==========");
+console.dir(districtWarning, { depth: null });
             
 
             const warningsFailed =
