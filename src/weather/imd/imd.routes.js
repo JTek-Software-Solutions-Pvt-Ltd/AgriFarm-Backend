@@ -67,8 +67,8 @@ router.get(
     imdAwsData
 );
 
-router.get(
-    "/aws",
+router.post(
+    "/district-mapping/sync",
     syncImdDistrictMapping
 );
 
