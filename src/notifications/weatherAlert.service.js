@@ -443,8 +443,7 @@ const getActiveUsers = async () => {
             AND u.latitude IS NOT NULL
             AND u.longitude IS NOT NULL
             AND d.districts_status = 1;
-        `,
-        params
+        `
     );
 
     return result.rows.filter(user =>
