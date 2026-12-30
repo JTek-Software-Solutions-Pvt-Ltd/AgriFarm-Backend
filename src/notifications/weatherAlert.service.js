@@ -427,23 +427,22 @@ const getActiveUsers = async () => {
     const result = await pool.query(
         `
         SELECT
-            u.id AS user_id,
-            u.latitude,
-            u.longitude,
-            u.imd_district_id,
-            u.district_id,
-            d.name AS district_name,
-            s.name AS state_name
-        FROM public.users u
-        LEFT JOIN public.districts d
-            ON d.id = u.district_id
-        LEFT JOIN public.state s
-            ON s.id = u.state_id
-        WHERE u.is_active = TRUE
-          AND u.latitude IS NOT NULL
-          AND u.longitude IS NOT NULL
-          ${testCondition}
-        ORDER BY u.id
+                u.id AS user_id,
+                u.latitude,
+                u.longitude,
+                u.district_id,
+                d.name AS district_name,
+                d.imd_district_id,
+                s.name AS state_name
+            FROM users u
+            LEFT JOIN districts d
+                ON d.id = u.district_id
+            LEFT JOIN state s
+                ON s.id = d.state_id
+            WHERE u.is_active = TRUE
+            AND u.latitude IS NOT NULL
+            AND u.longitude IS NOT NULL
+            AND d.districts_status = 1;
         `,
         params
     );
