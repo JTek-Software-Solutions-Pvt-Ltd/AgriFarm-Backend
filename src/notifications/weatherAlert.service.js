@@ -940,6 +940,7 @@ const processOpenMeteoFallback = async (
 // MAIN WEATHER ALERT PROCESSING
 // =====================================================
 
+
 export const processWeatherAlerts = async () => {
     const users = await getActiveUsers();
 
@@ -952,6 +953,7 @@ export const processWeatherAlerts = async () => {
         notificationsCreated: 0,
         fallbackDistricts: 0,
         coordinateGroupsChecked: 0,
+        usersWithoutImdMapping: 0,
         errors: [],
         results: []
     };
@@ -964,16 +966,24 @@ export const processWeatherAlerts = async () => {
         return summary;
     }
 
-    // Group users with an IMD district ID.
+    // Group users by unique IMD district ID.
+    // Never group using local district ID or LGD code.
     const districtGroups = groupUsersByDistrict(users);
 
     summary.districtsFound = districtGroups.length;
 
-    // Track users already handled by an IMD district group.
-    const imdProcessedUserIds = new Set();
+    // Track users already processed.
+    const processedUserIds = new Set();
 
+    // Process each unique IMD district.
     for (const district of districtGroups) {
-        const districtId = district.districtId;
+        const districtId = String(
+            district.districtId || ""
+        ).trim();
+
+        if (!districtId) {
+            continue;
+        }
 
         console.log(
             `Checking IMD Nowcast for district ${districtId}:`,
@@ -984,18 +994,53 @@ export const processWeatherAlerts = async () => {
             const nowcastResponse =
                 await getImdNowcast(districtId);
 
-            // Validate returned district name against the
-            // farmer's actual local district.
-            const validation = validateImdDistrictResponse(
-                nowcastResponse,
-                district.districtName
+            /*
+             * A single IMD district ID may be associated
+             * with multiple local district records.
+             *
+             * Validate against all local district names
+             * represented in this group.
+             */
+            const districtNames = [
+                district.districtName,
+                ...district.users.map(user =>
+                    user.district_name
+                )
+            ].filter(Boolean);
+
+            const uniqueDistrictNames = [
+                ...new Set(districtNames)
+            ];
+
+            const validations = uniqueDistrictNames.map(
+                districtName =>
+                    validateImdDistrictResponse(
+                        nowcastResponse,
+                        districtName
+                    )
             );
 
-            if (!validation.valid) {
-                throw new Error(validation.reason);
+            const validMapping = validations.some(
+                validation => validation.valid
+            );
+
+            if (!validMapping) {
+                const reasons = validations
+                    .map(validation => validation.reason)
+                    .filter(Boolean);
+
+                throw new Error(
+                    reasons.join("; ") ||
+                    "IMD district name validation failed."
+                );
             }
 
             summary.districtsChecked++;
+
+            // Mark users as processed after successful IMD response.
+            for (const user of district.users) {
+                processedUserIds.add(user.user_id);
+            }
 
             const alerts = getUniqueAlerts(nowcastResponse);
 
@@ -1004,11 +1049,6 @@ export const processWeatherAlerts = async () => {
             console.log(
                 `IMD district ${districtId}: ${alerts.length} alerts found`
             );
-
-            // Mark these users as handled by IMD.
-            for (const user of district.users) {
-                imdProcessedUserIds.add(user.user_id);
-            }
 
             // Insert IMD notifications.
             for (const alert of alerts) {
@@ -1035,6 +1075,10 @@ export const processWeatherAlerts = async () => {
                 }
             }
 
+            // A valid IMD response with no warning is
+            // considered a successful check.
+            // Do not automatically treat it as an API failure.
+
         } catch (imdError) {
             console.error(
                 `IMD unavailable or district mismatch for ${districtId}:`,
@@ -1043,72 +1087,95 @@ export const processWeatherAlerts = async () => {
 
             summary.fallbackDistricts++;
 
-            // IMD failed or returned the wrong district.
-            // Use coordinates for these farmers.
-            const fallbackResult =
-                await processOpenMeteoFallback(
-                    district.users,
-                    districtId
+            try {
+                // Use Open-Meteo for this district's users.
+                const fallbackResult =
+                    await processOpenMeteoFallback(
+                        district.users,
+                        districtId
+                    );
+
+                summary.coordinateGroupsChecked +=
+                    fallbackResult.coordinateGroupsChecked || 0;
+
+                summary.openMeteoAlertsFound +=
+                    fallbackResult.alertsFound || 0;
+
+                summary.notificationsCreated +=
+                    fallbackResult.notificationsCreated || 0;
+
+                summary.errors.push(
+                    ...(fallbackResult.errors || []).map(error => ({
+                        districtId,
+                        source: "OPEN_METEO",
+                        ...error
+                    }))
                 );
 
-            summary.coordinateGroupsChecked +=
-                fallbackResult.coordinateGroupsChecked;
+                summary.results.push(fallbackResult);
 
-            summary.openMeteoAlertsFound +=
-                fallbackResult.alertsFound;
-
-            summary.notificationsCreated +=
-                fallbackResult.notificationsCreated;
-
-            summary.errors.push(
-                ...fallbackResult.errors.map(error => ({
+            } catch (fallbackError) {
+                summary.errors.push({
                     districtId,
                     source: "OPEN_METEO",
-                    ...error
-                }))
-            );
+                    message: fallbackError.message
+                });
+            }
 
-            summary.results.push(fallbackResult);
-
-            // Mark users as handled so they are not processed
-            // again in the no-IMD-ID group.
+            // Prevent duplicate processing in the next step.
             for (const user of district.users) {
-                imdProcessedUserIds.add(user.user_id);
+                processedUserIds.add(user.user_id);
             }
         }
     }
 
-    // Users without an IMD district ID also receive
-    // coordinate-based weather monitoring.
+    /*
+     * Process users who were not handled by an IMD group.
+     *
+     * This includes:
+     * 1. Users without an IMD district ID.
+     * 2. Users with an invalid or unusable IMD mapping.
+     * 3. Users not included in the IMD grouping.
+     */
     const usersWithoutImdMapping = users.filter(user =>
-        !user.imd_district_id ||
-        !String(user.imd_district_id).trim()
+        !processedUserIds.has(user.user_id)
     );
+
+    summary.usersWithoutImdMapping =
+        usersWithoutImdMapping.length;
 
     if (usersWithoutImdMapping.length > 0) {
         console.log(
-            `Processing ${usersWithoutImdMapping.length} users without IMD mapping using Open-Meteo.`
+            `Processing ${usersWithoutImdMapping.length} unprocessed users using Open-Meteo.`
         );
 
-        const fallbackResult =
-            await processOpenMeteoFallback(
-                usersWithoutImdMapping
+        try {
+            const fallbackResult =
+                await processOpenMeteoFallback(
+                    usersWithoutImdMapping
+                );
+
+            summary.coordinateGroupsChecked +=
+                fallbackResult.coordinateGroupsChecked || 0;
+
+            summary.openMeteoAlertsFound +=
+                fallbackResult.alertsFound || 0;
+
+            summary.notificationsCreated +=
+                fallbackResult.notificationsCreated || 0;
+
+            summary.errors.push(
+                ...(fallbackResult.errors || [])
             );
 
-        summary.coordinateGroupsChecked +=
-            fallbackResult.coordinateGroupsChecked;
+            summary.results.push(fallbackResult);
 
-        summary.openMeteoAlertsFound +=
-            fallbackResult.alertsFound;
-
-        summary.notificationsCreated +=
-            fallbackResult.notificationsCreated;
-
-        summary.errors.push(
-            ...fallbackResult.errors
-        );
-
-        summary.results.push(fallbackResult);
+        } catch (fallbackError) {
+            summary.errors.push({
+                source: "OPEN_METEO",
+                message: fallbackError.message
+            });
+        }
     }
 
     console.log(
@@ -1118,3 +1185,4 @@ export const processWeatherAlerts = async () => {
 
     return summary;
 };
+
