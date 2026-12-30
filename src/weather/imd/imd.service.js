@@ -302,7 +302,7 @@ export const getImdCityForecastMapping = async () => {
 };
 
 export const getImdDistrictMapping = async () => {
-    return await fetchImdData("state_district_rainfall_forecast");
+    return await fetchImdData("districtnowcast");
 };
 
 // 8. Get user's district and state from database
@@ -751,7 +751,7 @@ export const syncImdDistrictIds = async () => {
 
         // Step 2: Build an IMD lookup using district + state.
         const imdLookup = new Map();
-
+console.log("imdrecords@@@@@@@@"+imdRecords);
         for (const record of imdRecords) {
             const districtName =
                 record.District || record.district;
@@ -846,7 +846,7 @@ export const syncImdDistrictIds = async () => {
             }
 
             // Step 5: Save the IMD ID.
-            const updateResult = await client.query(
+            /*const updateResult = await client.query(
                 `UPDATE public.districts
                  SET imd_district_id = $1
                  WHERE id = $2
@@ -856,7 +856,7 @@ export const syncImdDistrictIds = async () => {
 
             if (updateResult.rowCount > 0) {
                 summary.updated++;
-            }
+            }*/
         }
 
         await client.query("COMMIT");
