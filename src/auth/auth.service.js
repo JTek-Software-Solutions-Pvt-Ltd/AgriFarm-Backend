@@ -615,7 +615,7 @@ export const verifyLoginOTP = async ({ mobile, otp }) => {
 
 export const getUserProfile = async (userId) => {
 
-    // 1. Get primary user profile
+    // 1. Get primary user profile and primary crop
     const query = `
         SELECT
             u.id AS user_id,
@@ -624,8 +624,8 @@ export const getUserProfile = async (userId) => {
             u.email,
             u.mobile AS phone,
 
-            u.crop_id,
-            c.name AS primary_crop,
+            pc.crop_id,
+            pc.crop_name AS primary_crop,
 
             u.country_id,
             co.name AS country,
@@ -646,13 +646,33 @@ export const getUserProfile = async (userId) => {
             u.imd_district_id,
             u.city_forecast_station_code
 
-        FROM users u
+        FROM public.users u
 
-        LEFT JOIN crop c ON c.id = u.crop_id
-        LEFT JOIN country co ON co.id = u.country_id
-        LEFT JOIN state s ON s.id = u.state_id
-        LEFT JOIN districts d ON d.id = u.district_id
-        LEFT JOIN village v ON v.id = u.village_id
+        LEFT JOIN LATERAL (
+            SELECT
+                ufd.crop_id,
+                c.name AS crop_name
+            FROM public.user_farming_details ufd
+            LEFT JOIN public.crop c
+                ON c.id = ufd.crop_id
+            WHERE ufd.user_id = u.id
+              AND ufd.farming_status = 1
+              AND ufd.primary_crop = 1
+            ORDER BY ufd.id DESC
+            LIMIT 1
+        ) pc ON TRUE
+
+        LEFT JOIN public.country co
+            ON co.id = u.country_id
+
+        LEFT JOIN public.state s
+            ON s.id = u.state_id
+
+        LEFT JOIN public.districts d
+            ON d.id = u.district_id
+
+        LEFT JOIN public.village v
+            ON v.id = u.village_id
 
         WHERE u.id = $1
     `;
@@ -700,7 +720,8 @@ export const getUserProfile = async (userId) => {
                         'cropName', c.name,
                         'primary_crop', ufd.primary_crop,
                         'farm_holding', ufd.farm_holding,
-                        'farm_holding_decimal', ufd.farm_holding_decimal
+                        'farm_holding_decimal',
+                            ufd.farm_holding_decimal
                     )
                 ) FILTER (WHERE ufd.crop_id IS NOT NULL),
                 '[]'::JSONB
@@ -710,14 +731,15 @@ export const getUserProfile = async (userId) => {
 
         LEFT JOIN public.user_farming_details ufd
             ON ufd.farm_id = f.id
-            AND ufd.user_id = f.user_id           
+           AND ufd.user_id = f.user_id
+           AND ufd.farming_status = 1
 
         LEFT JOIN public.crop c
             ON c.id = ufd.crop_id
 
         WHERE f.user_id = $1
           AND f.farm_status = 1
-        AND ufd.farming_status = 1
+
         GROUP BY
             f.id,
             f.farm_name,
@@ -747,12 +769,10 @@ export const getUserProfile = async (userId) => {
             farmId: farm.farm_id,
             farmName: farm.farm_name,
 
-            // Total farm holding
             farm_holding: farm.total_farm_land,
             farm_holding_decimal: farm.total_farm_land_decimal,
             farm_holding_unit: farm.farm_holding_unit,
 
-            // Cultivated and remaining land
             totalFarmCultivatedLand: Number(
                 totalFarmCultivatedLand.toFixed(2)
             ),
@@ -783,6 +803,7 @@ export const getUserProfile = async (userId) => {
         email: row.email,
         phone: row.phone,
 
+        // Primary crop from user_farming_details
         crop_id: row.crop_id,
         primary_crop: row.primary_crop,
 
