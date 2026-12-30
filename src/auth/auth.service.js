@@ -710,15 +710,14 @@ export const getUserProfile = async (userId) => {
 
         LEFT JOIN public.user_farming_details ufd
             ON ufd.farm_id = f.id
-            AND ufd.user_id = f.user_id
-            AND ufd.farming_status = 1
+            AND ufd.user_id = f.user_id           
 
         LEFT JOIN public.crop c
             ON c.id = ufd.crop_id
 
         WHERE f.user_id = $1
           AND f.farm_status = 1
-
+        AND ufd.farming_status = 1
         GROUP BY
             f.id,
             f.farm_name,
