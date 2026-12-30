@@ -742,7 +742,10 @@ export const syncImdDistrictIds = async () => {
         // Step 1: Fetch IMD district mapping.
         const imdResponse = await getImdDistrictMapping();
         const imdRecords = extractImdRecords(imdResponse);
-
+console.log(
+    "IMD RESPONSE SAMPLE:",
+    JSON.stringify(imdResponse, null, 2).slice(0, 10000)
+);
         if (!imdRecords.length) {
             throw new Error(
                 "IMD district mapping API did not return valid district records."
