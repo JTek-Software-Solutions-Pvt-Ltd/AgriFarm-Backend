@@ -739,55 +739,52 @@ export const syncImdDistrictIds = async () => {
     const client = await pool.connect();
 
     try {
-        // Step 1: Fetch IMD district mapping.
+        // 1. Fetch all IMD district records
         const imdResponse = await getImdDistrictMapping();
-        const imdRecords = extractImdRecords(imdResponse);
-console.log(
-    "IMD RESPONSE SAMPLE:",
-    JSON.stringify(imdResponse, null, 2).slice(0, 10000)
-);
+
+        const imdRecords = Array.isArray(imdResponse)
+            ? imdResponse
+            : Array.isArray(imdResponse?.data)
+                ? imdResponse.data
+                : Array.isArray(imdResponse?.Data)
+                    ? imdResponse.Data
+                    : [];
+
         if (!imdRecords.length) {
-            throw new Error(
-                "IMD district mapping API did not return valid district records."
-            );
+            throw new Error("No district records received from IMD.");
         }
 
-        // Step 2: Build an IMD lookup using district + state.
+        // 2. Normalize district names
+        const normalizeDistrictName = (value) =>
+            String(value || "")
+                .toLowerCase()
+                .replace(/\bdistrict\b/g, "")
+                .replace(/[^a-z0-9]/g, "")
+                .trim();
+
+        // 3. Build IMD district lookup
         const imdLookup = new Map();
 
         for (const record of imdRecords) {
-            const districtName =
-                record.District || record.district;
+            const districtName = record.State_District;
+            const imdId = record.Obj_id;
 
-            const stateName =
-                record.State || record.state;
-
-            const imdDistrictId =
-                record.Obj_id ??
-                record.OBJ_ID ??
-                record.obj_id;
-
-            if (
-                !districtName ||
-                !stateName ||
-                imdDistrictId === undefined ||
-                imdDistrictId === null ||
-                String(imdDistrictId).trim() === ""
-            ) {
+            if (!districtName || imdId === undefined || imdId === null) {
                 continue;
             }
 
-            const key = `${normalizeDistrict(districtName)}_${normalizeState(stateName)}`;
+            const key = normalizeDistrictName(districtName);
 
-            // Keep only unambiguous mappings.
-            if (imdLookup.has(key)) {
-                imdLookup.set(key, null);
-            } else {
-                imdLookup.set(key, String(imdDistrictId));
+            if (!key) continue;
+
+            if (!imdLookup.has(key)) {
+                imdLookup.set(key, []);
             }
+
+            imdLookup.get(key).push(String(imdId));
         }
 
-        // Step 3: Fetch local districts and their state names.
+        // 4. Fetch local districts
         const districtResult = await client.query(`
             SELECT
                 d.id AS district_id,
@@ -800,65 +797,82 @@ console.log(
             ORDER BY s.name, d.name
         `);
 
+        const localLookup = new Map();
+
+        for (const district of districtResult.rows) {
+            const key = normalizeDistrictName(district.district_name);
+
+            if (!localLookup.has(key)) {
+                localLookup.set(key, []);
+            }
+
+            localLookup.get(key).push(district);
+        }
+
+        // 5. Prepare synchronization summary
         const summary = {
             totalDistricts: districtResult.rows.length,
+            totalImdRecords: imdRecords.length,
             alreadyMapped: 0,
             updated: 0,
             notMatched: [],
-            ambiguous: [],
-            errors: []
+            ambiguous: []
         };
 
         await client.query("BEGIN");
 
-        // Step 4: Match each local district with IMD.
+        // 6. Match local district names with IMD names
         for (const district of districtResult.rows) {
-            const {
-                district_id,
-                district_name,
-                state_name,
-                imd_district_id
-            } = district;
-
-            if (imd_district_id) {
+            if (district.imd_district_id) {
                 summary.alreadyMapped++;
                 continue;
             }
 
-            const key =
-                `${normalizeDistrict(district_name)}_${normalizeState(state_name)}`;
+            const key = normalizeDistrictName(district.district_name);
 
-            if (!imdLookup.has(key)) {
+            const imdMatches = imdLookup.get(key) || [];
+            const localMatches = localLookup.get(key) || [];
+
+            if (imdMatches.length === 0) {
                 summary.notMatched.push({
-                    districtId: district_id,
-                    districtName: district_name,
-                    stateName: state_name
+                    districtId: district.district_id,
+                    districtName: district.district_name,
+                    stateName: district.state_name
                 });
                 continue;
             }
 
-            const imdId = imdLookup.get(key);
-
-            if (!imdId) {
+            // Same district name in multiple states:
+            // do not guess which IMD ID belongs to which state.
+            if (imdMatches.length !== 1 || localMatches.length !== 1) {
                 summary.ambiguous.push({
-                    districtId: district_id,
-                    districtName: district_name,
-                    stateName: state_name
+                    districtId: district.district_id,
+                    districtName: district.district_name,
+                    stateName: district.state_name,
+                    imdIds: imdMatches
                 });
                 continue;
             }
 
-            // Step 5: Save the IMD ID.
+            const imdId = imdMatches[0];
+
+            // 7. Update districts table
             const updateResult = await client.query(
                 `UPDATE public.districts
                  SET imd_district_id = $1
                  WHERE id = $2
                    AND imd_district_id IS NULL`,
-                [imdId, district_id]
+                [imdId, district.district_id]
             );
 
             if (updateResult.rowCount > 0) {
                 summary.updated++;
+
+                console.log("IMD district mapped:", {
+                    districtName: district.district_name,
+                    stateName: district.state_name,
+                    imdDistrictId: imdId
+                });
             }
         }
 
