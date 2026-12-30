@@ -1,4 +1,3 @@
-
 export const imdSchemas = {
     ImdStation: {
         type: "object",
@@ -32,6 +31,77 @@ export const imdSchemas = {
             data: {
                 type: "object",
                 additionalProperties: true
+            }
+        }
+    },
+
+    ImdDistrictMappingSyncResponse: {
+        type: "object",
+        properties: {
+            success: {
+                type: "boolean",
+                example: true
+            },
+            message: {
+                type: "string",
+                example: "IMD district mapping synchronization completed."
+            },
+            summary: {
+                type: "object",
+                properties: {
+                    totalDistricts: {
+                        type: "integer",
+                        example: 750
+                    },
+                    alreadyMapped: {
+                        type: "integer",
+                        example: 10
+                    },
+                    updated: {
+                        type: "integer",
+                        example: 700
+                    },
+                    notMatched: {
+                        type: "array",
+                        items: {
+                            type: "object",
+                            properties: {
+                                districtId: {
+                                    type: "integer",
+                                    example: 15
+                                },
+                                districtName: {
+                                    type: "string",
+                                    example: "Nellore"
+                                },
+                                stateName: {
+                                    type: "string",
+                                    example: "Andhra Pradesh"
+                                }
+                            }
+                        }
+                    },
+                    ambiguous: {
+                        type: "array",
+                        items: {
+                            type: "object",
+                            properties: {
+                                districtId: {
+                                    type: "integer",
+                                    example: 15
+                                },
+                                districtName: {
+                                    type: "string",
+                                    example: "Nellore"
+                                },
+                                stateName: {
+                                    type: "string",
+                                    example: "Andhra Pradesh"
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -74,7 +144,6 @@ const imdResponses = {
 
 export const imdPaths = {
 
-    // 1. Current Weather
     "/api/weather/imd/current": {
         get: {
             tags: ["IMD Weather"],
@@ -84,7 +153,6 @@ export const imdPaths = {
         }
     },
 
-    // 2. City Forecast
     "/api/weather/imd/forecast": {
         get: {
             tags: ["IMD Weather"],
@@ -94,7 +162,6 @@ export const imdPaths = {
         }
     },
 
-    // 3. District Warning
     "/api/weather/imd/warnings": {
         get: {
             tags: ["IMD Weather"],
@@ -104,7 +171,6 @@ export const imdPaths = {
         }
     },
 
-    // 4. District Nowcast
     "/api/weather/imd/nowcast": {
         get: {
             tags: ["IMD Weather"],
@@ -114,7 +180,6 @@ export const imdPaths = {
         }
     },
 
-    // 5. District Rainfall
     "/api/weather/imd/rainfall": {
         get: {
             tags: ["IMD Weather"],
@@ -124,7 +189,6 @@ export const imdPaths = {
         }
     },
 
-    // 6. AWS Data
     "/api/weather/imd/aws": {
         get: {
             tags: ["IMD Weather"],
@@ -153,8 +217,6 @@ export const imdPaths = {
         }
     },
 
-    // 7. Station Mapping
-    
     "/api/weather/imd/stations": {
         get: {
             tags: ["IMD Weather"],
@@ -201,6 +263,37 @@ export const imdPaths = {
                 },
                 502: {
                     description: "Unable to fetch IMD station mapping."
+                }
+            }
+        }
+    },
+
+    "/api/weather/imd/district-mapping/sync": {
+        post: {
+            tags: ["IMD Weather"],
+            summary: "Synchronize IMD district IDs",
+            description: "Fetches IMD district and state mapping, matches it with the districts table, and stores the IMD Obj_id in districts.imd_district_id. Existing mappings are not overwritten.",
+            security: [
+                {
+                    bearerAuth: []
+                }
+            ],
+            responses: {
+                200: {
+                    description: "IMD district mapping synchronization completed.",
+                    content: {
+                        "application/json": {
+                            schema: {
+                                $ref: "#/components/schemas/ImdDistrictMappingSyncResponse"
+                            }
+                        }
+                    }
+                },
+                500: {
+                    description: "IMD district mapping synchronization failed."
+                },
+                502: {
+                    description: "Unable to fetch district mapping from IMD."
                 }
             }
         }

@@ -8,7 +8,8 @@ import {
     imdNowcast,
     imdRainfall,
     imdAwsData,
-    imdStationMapping
+    imdStationMapping,
+    syncImdDistrictMapping
 } from "./imd.controller.js";
 
 const router = express.Router();
@@ -64,6 +65,11 @@ router.get(
     "/aws",
     authenticateToken,
     imdAwsData
+);
+
+router.get(
+    "/aws",
+    syncImdDistrictMapping
 );
 
 export default router;

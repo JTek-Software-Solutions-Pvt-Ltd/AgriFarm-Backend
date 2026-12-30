@@ -70,7 +70,7 @@ const getImdAccessToken = async (forceRefresh = false) => {
             }
 
             accessToken = data.access_token;
-            
+
             console.log('accesstoken==='+accessToken);
             tokenType = data.token_type || "Bearer";
 
@@ -673,4 +673,204 @@ export const getImdStateIdByLocalStateId = async (localStateId) => {
     );
 
     return result.rows[0]?.imd_state_id || null;
+};
+
+const stateAliases = {
+    orissa: "odisha"
+};
+
+// Extract the array containing IMD district mapping records.
+const extractImdRecords = (response) => {
+    if (Array.isArray(response)) {
+        return response;
+    }
+
+    if (!response || typeof response !== "object") {
+        return [];
+    }
+
+    // Check common response structures first.
+    const possibleArrays = [
+        response.data,
+        response.Data,
+        response.records,
+        response.result,
+        response.results
+    ];
+
+    for (const item of possibleArrays) {
+        if (Array.isArray(item)) {
+            return item;
+        }
+    }
+
+    // Search nested objects if the response uses another wrapper.
+    for (const value of Object.values(response)) {
+        if (Array.isArray(value)) {
+            const matchingRecords = value.filter(
+                item =>
+                    item &&
+                    typeof item === "object" &&
+                    (item.District || item.district) &&
+                    (item.State || item.state) &&
+                    (item.Obj_id !== undefined ||
+                     item.OBJ_ID !== undefined ||
+                     item.obj_id !== undefined)
+            );
+
+            if (matchingRecords.length > 0) {
+                return matchingRecords;
+            }
+        }
+
+        if (value && typeof value === "object") {
+            const nested = extractImdRecords(value);
+
+            if (nested.length > 0) {
+                return nested;
+            }
+        }
+    }
+
+    return [];
+};
+
+export const syncImdDistrictIds = async () => {
+    const client = await pool.connect();
+
+    try {
+        // Step 1: Fetch IMD district mapping.
+        const imdResponse = await getImdDistrictMapping();
+        const imdRecords = extractImdRecords(imdResponse);
+
+        if (!imdRecords.length) {
+            throw new Error(
+                "IMD district mapping API did not return valid district records."
+            );
+        }
+
+        // Step 2: Build an IMD lookup using district + state.
+        const imdLookup = new Map();
+
+        for (const record of imdRecords) {
+            const districtName =
+                record.District || record.district;
+
+            const stateName =
+                record.State || record.state;
+
+            const imdDistrictId =
+                record.Obj_id ??
+                record.OBJ_ID ??
+                record.obj_id;
+
+            if (
+                !districtName ||
+                !stateName ||
+                imdDistrictId === undefined ||
+                imdDistrictId === null ||
+                String(imdDistrictId).trim() === ""
+            ) {
+                continue;
+            }
+
+            const key = `${normalizeDistrict(districtName)}_${normalizeState(stateName)}`;
+
+            // Keep only unambiguous mappings.
+            if (imdLookup.has(key)) {
+                imdLookup.set(key, null);
+            } else {
+                imdLookup.set(key, String(imdDistrictId));
+            }
+        }
+
+        // Step 3: Fetch local districts and their state names.
+        const districtResult = await client.query(`
+            SELECT
+                d.id AS district_id,
+                d.name AS district_name,
+                s.name AS state_name,
+                d.imd_district_id
+            FROM public.districts d
+            INNER JOIN public.state s
+                ON s.id = d.state_id
+            ORDER BY s.name, d.name
+        `);
+
+        const summary = {
+            totalDistricts: districtResult.rows.length,
+            alreadyMapped: 0,
+            updated: 0,
+            notMatched: [],
+            ambiguous: [],
+            errors: []
+        };
+
+        await client.query("BEGIN");
+
+        // Step 4: Match each local district with IMD.
+        for (const district of districtResult.rows) {
+            const {
+                district_id,
+                district_name,
+                state_name,
+                imd_district_id
+            } = district;
+
+            if (imd_district_id) {
+                summary.alreadyMapped++;
+                continue;
+            }
+
+            const key =
+                `${normalizeDistrict(district_name)}_${normalizeState(state_name)}`;
+
+            if (!imdLookup.has(key)) {
+                summary.notMatched.push({
+                    districtId: district_id,
+                    districtName: district_name,
+                    stateName: state_name
+                });
+                continue;
+            }
+
+            const imdId = imdLookup.get(key);
+
+            if (!imdId) {
+                summary.ambiguous.push({
+                    districtId: district_id,
+                    districtName: district_name,
+                    stateName: state_name
+                });
+                continue;
+            }
+
+            // Step 5: Save the IMD ID.
+            const updateResult = await client.query(
+                `UPDATE public.districts
+                 SET imd_district_id = $1
+                 WHERE id = $2
+                   AND imd_district_id IS NULL`,
+                [imdId, district_id]
+            );
+
+            if (updateResult.rowCount > 0) {
+                summary.updated++;
+            }
+        }
+
+        await client.query("COMMIT");
+
+        return {
+            success: true,
+            message: "IMD district mapping synchronization completed.",
+            summary
+        };
+
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
 };

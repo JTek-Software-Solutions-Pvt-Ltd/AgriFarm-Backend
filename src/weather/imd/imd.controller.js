@@ -11,7 +11,8 @@ import {
     findImdDistrictId,
     saveUserImdMapping,
     updateUserLocationFromCoordinates,
-    getNearestCurrentWeatherStation
+    getNearestCurrentWeatherStation,
+    syncImdDistrictIds
 } from "./imd.service.js";
 
 const sendResponse = async (res, message, serviceCall) => {
@@ -446,4 +447,19 @@ const getRequestDistrictId = async (req) => {
     const user = await getUserLocation(userId);
 
     return user?.imd_district_id || null;
+};
+
+export const syncImdDistrictMapping = async (req, res, next) => {
+    try {
+        const result = await syncImdDistrictIds();
+
+        return res.status(200).json(result);
+    } catch (error) {
+        console.error("IMD district mapping sync failed:", error);
+
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.message || "Failed to synchronize IMD district mapping."
+        });
+    }
 };
