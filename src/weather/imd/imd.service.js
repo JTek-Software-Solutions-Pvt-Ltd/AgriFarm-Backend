@@ -741,7 +741,24 @@ export const syncImdDistrictIds = async () => {
     try {
         // 1. Fetch all IMD district records
         const imdResponse = await getImdDistrictMapping();
+        const response = await getImdDistrictMapping();
 
+const records = Array.isArray(response)
+    ? response
+    : Array.isArray(response?.data)
+        ? response.data
+        : Array.isArray(response?.Data)
+            ? response.Data
+            : [];
+
+const nelloreRecords = records.filter(item =>
+    JSON.stringify(item).toLowerCase().includes("nellore")
+);
+
+console.log(
+    "IMD NELLORE MAPPING RECORDS:",
+    JSON.stringify(nelloreRecords, null, 2)
+);
         const imdRecords = Array.isArray(imdResponse)
             ? imdResponse
             : Array.isArray(imdResponse?.data)
